@@ -42,9 +42,11 @@ try{
  await pg.initialise();await pg.start();started=true;
  const boot=await connect('postgres',pw,'postgres');assert.equal(await scalar(boot,"select current_setting('server_version_num')::int"),170012);assert.equal(await scalar(boot,"select current_setting('listen_addresses')"),'127.0.0.1');
  await boot.query('create database '+db);
+ if(process.env.J08_D2_REACT_ORIGIN)roles.push('j09_reader_a','j09_reader_b');
  for(const role of roles){creds[role]=randomBytes(32).toString('hex');await boot.query("create role "+role+" login password '"+creds[role]+"' nosuperuser nocreatedb nocreaterole noreplication nobypassrls");}
  admin=await connect('postgres',pw);await admin.query('revoke connect,temporary on database '+db+' from public');await admin.query('grant connect on database '+db+' to '+roles.join(','));await admin.query('revoke create on schema public from public');
  await admin.query(readFileSync(new URL('./industrial-lab.sql',import.meta.url),'utf8'));await admin.query(readFileSync(new URL('./quote-lab.sql',import.meta.url),'utf8'));await admin.query(readFileSync(new URL('./quote-validity-lab.sql',import.meta.url),'utf8'));await admin.query(readFileSync(new URL('./guest-admission-lab.sql',import.meta.url),'utf8'));await admin.query(readFileSync(new URL('./bat-version-lab.sql',import.meta.url),'utf8'));await admin.query(readFileSync(new URL('./bat-link-lab.sql',import.meta.url),'utf8'));await admin.query(readFileSync(new URL('./bat-otp-lab.sql',import.meta.url),'utf8'));await admin.query(readFileSync(new URL('./bat-gate-lab.sql',import.meta.url),'utf8'));
+ if(process.env.J08_D2_REACT_ORIGIN)await admin.query(readFileSync(new URL('./workshop-queue-lab.sql',import.meta.url),'utf8'));
  [editor,approver,revoker,runtime,outsider,ie,ia,ir]=await Promise.all(['j06_editor','j06_approver','j06_revoker','j06_runtime','j06_outsider','j03_editor','j03_approver','j03_revoker'].map(login));
  listener=await startQuoteHttpLab(adapter);
  await test('B01 empty industrial fails closed',async()=>{assert.equal((await calc(request)).reason,'industrial_unavailable');});
@@ -869,6 +871,36 @@ try{
    await runM4B({broker:mutationBroker,next,provision,latestOtp:()=>fakeMessages.at(-1),otpCount:()=>fakeMessages.length,decisionRow:row,count});
    const {runM5}=await import('./bat-react-m5-lab.mjs');
    await runM5({broker:mutationBroker,next,provision,latestOtp:()=>fakeMessages.at(-1),otpCount:()=>fakeMessages.length,decisionRow:row,count});
+   // J09-A1: separate DB reader roles; real J08 current head, no public route.
+   const {createWorkshopQueueLabReader}=require(process.env.J06_PORT.replace(/j06\/quote-pg-lab\.js$/,'j09/workshop-queue-lab.js'));
+   const connection=role=>async()=>{const c=await login(role);return {query:(sql,args)=>c.query(sql,args),close:()=>close(c)};};
+   const a=createWorkshopQueueLabReader(connection('j09_reader_a'),'j09_reader_a'),z=createWorkshopQueueLabReader(connection('j09_reader_b'),'j09_reader_b');
+   const qA=await login('j09_reader_a'),qB=await login('j09_reader_b');
+   let j09=0;const jt=async(name,fn)=>{await fn();j09++;console.log('J09_A1 '+JSON.stringify({name,status:'PASS'}));};
+   const expected=bat=>({status:'ok',value:{scope:'LAB',manufacturable:false,cases:[{caseId:activeBatCase,version,technical:'feasible',bat,production:'not-released',manufacturable:false}]}});
+   await jt('A01 ACL: dedicated readers cannot read tables, mutate, impersonate or access customer BAT',async()=>{
+    for(const c of [qA,qB]){
+     for(const q of ['select * from j08_private.cases','select * from j08_private.bat_decisions','select * from j08_private.otp_challenges','delete from j08_private.cases','set role j08_owner'])await denied(()=>c.query(q));
+     await denied(()=>tx(c,'select j08_private.decide($1,$2,$3,$4)',[activeBatCase,version,digest,'feasible']));
+     await denied(()=>tx(c,'select j08_private.read_bat($1,$2,$3,$4)',[activeBatCase,version,sourceSession,linkHash()]));
+     await denied(()=>c.query('select j08_private.read_workshop_queue_lab()'));
+    }
+    await denied(()=>tx(work,'select j08_private.read_workshop_queue_lab()',[]));
+    await denied(()=>tx(client,'select j08_private.read_workshop_queue_lab()',[]));
+   });
+   await jt('A02 actual workshop separation and minimal queue, no fabricated counts',async()=>{
+    const b=await next();assert.equal(b.version,version);assert.deepEqual(await a.read(),expected('awaiting'));
+    assert.deepEqual(await z.read(),{status:'ok',value:{scope:'LAB',manufacturable:false,cases:[]}});
+   });
+   await jt('A03 real approved version still not released',async()=>{
+    const b=await next(),s=provision(b);await show(s);const m=await otp(s);assert.deepEqual(await call(s,confirm(m.code)),ok('approved'));
+    assert.deepEqual(await a.read(),expected('approved'));assert.equal(await count(),1);
+   });
+   await jt('A04 replacement invalidates projected approval',async()=>{await next();assert.deepEqual(await a.read(),expected('awaiting'));assert.equal(await count(),0);});
+   await jt('A05 real refusal never releases fabrication',async()=>{const b=await next(),s=provision(b);await show(s);assert.deepEqual(await call(s,refuse),ok('refused'));assert.deepEqual(await a.read(),expected('refused'));});
+   await jt('A06 swapped reader connection denied',async()=>{assert.deepEqual(await createWorkshopQueueLabReader(connection('j09_reader_b'),'j09_reader_a').read(),{status:'unavailable'});});
+   assert.equal(j09,6);console.log('J09_A1_RESULT '+JSON.stringify({passed:j09,total:6}));
+
 
 
   }finally{await mutationBroker.close();}

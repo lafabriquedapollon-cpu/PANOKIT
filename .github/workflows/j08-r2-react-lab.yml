@@ -1,7 +1,7 @@
 name: J08 R2 React read-only LAB (no deploy)
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/j08-d1-bat-lab-20261128]
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,7 @@ jobs:
         with:
           node-version: "24.13.1"
       - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck && pnpm lint && pnpm test
       - name: Build isolated React proof (no committed public route)
         run: |
           set -euo pipefail
