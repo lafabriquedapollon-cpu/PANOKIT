@@ -905,6 +905,41 @@ try{
    await jt('A06 swapped reader connection denied',async()=>{assert.deepEqual(await createWorkshopQueueLabReader(connection('j09_reader_b'),'j09_reader_a').read(),{status:'unavailable'});});
    assert.equal(j09,6);console.log('J09_A1_RESULT '+JSON.stringify({passed:j09,total:6}));
 
+   // J09-A2: real loopback transport + real PG17 reader, synthetic identity only.
+   const {createWorkshopLabSessions,createWorkshopLabGate,startWorkshopLabBroker}=require(process.env.J06_PORT.replace(/j06\/quote-pg-lab\.js$/,'j09/workshop-access-lab.js'));
+   let time=1000,reads=0,a2=0;
+   const sessions=createWorkshopLabSessions(()=>time);
+   sessions.assign('operator-a','a');sessions.assign('operator-b','b');
+   const ta=sessions.issue('operator-a'),tb=sessions.issue('operator-b');
+   const gate2=createWorkshopLabGate(sessions,{a:{read:()=>{reads++;return a.read();}},b:{read:()=>{reads++;return z.read();}}});
+   const queueBroker=await startWorkshopLabBroker(gate2);
+   const post=async(token,path='/workshop/queue',body,origin=queueBroker.origin)=>{
+    const headers={origin};if(token)headers.authorization='Bearer '+token;
+    const r=await fetch(queueBroker.origin+path,{method:'POST',headers,body});
+    assert.equal(r.headers.get('cache-control'),'no-store');return {status:r.status,value:await r.json()};
+   };
+   const deniedQueue={status:403,value:{status:'unavailable',manufacturable:false}};
+   const check2=async(name,fn)=>{await fn();a2++;console.log('J09_A2 '+JSON.stringify({name,status:'PASS'}));};
+   try{
+    await check2('B01 authenticated synthetic A gets only current PG17 workshop',async()=>{assert.deepEqual(await post(ta),{status:200,value:expected('refused').value});});
+    await check2('B02 authenticated synthetic B gets empty other workshop',async()=>{assert.deepEqual(await post(tb),{status:200,value:{scope:'LAB',manufacturable:false,cases:[]}});});
+    await check2('B03 forged or absent token and injected workshop denied before SQL',async()=>{
+     const prior=reads;for(const reply of [await post(),await post('0'.repeat(64)),await post(ta,'/workshop/queue?workshop=b'),await post(ta,'/workshop/queue','{"workshop":"b"}'),await post(ta,'/workshop/queue',undefined,'https://foreign.invalid')])assert.deepEqual(reply,deniedQueue);assert.equal(reads,prior);
+    });
+    await check2('B04 revocation and reassignment require new session',async()=>{
+     sessions.revoke(ta);assert.deepEqual(await post(ta),deniedQueue);
+     sessions.assign('operator-b','a');assert.deepEqual(await post(tb),deniedQueue);
+     const fresh=sessions.issue('operator-b');assert.deepEqual(await post(fresh),{status:200,value:expected('refused').value});time+=60001;assert.deepEqual(await post(fresh),deniedQueue);
+    });
+    await check2('B05 revoke during real PG17 read suppresses result',async()=>{
+     const t=sessions.issue('operator-b');
+     const interrupted=createWorkshopLabGate(sessions,{a:{async read(){const value=await a.read();sessions.revoke(t);return value;}},b:z});
+     assert.deepEqual(await interrupted.read('Bearer '+t),deniedQueue.value);
+    });
+    assert.equal(a2,5);console.log('J09_A2_RESULT '+JSON.stringify({passed:a2,total:5}));
+   }finally{await queueBroker.close();}
+
+
 
 
   }finally{await mutationBroker.close();}
