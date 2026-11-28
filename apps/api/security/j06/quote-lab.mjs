@@ -937,6 +937,10 @@ try{
      assert.deepEqual(await interrupted.read('Bearer '+t),deniedQueue.value);
     });
     assert.equal(a2,5);console.log('J09_A2_RESULT '+JSON.stringify({passed:a2,total:5}));
+    sessions.assign('operator-a','a');sessions.assign('operator-b','b');
+    const {runWorkshopV5}=await import('./workshop-react-v5-lab.mjs');
+    await runWorkshopV5({post,tokenA:sessions.issue('operator-a',300000),tokenB:sessions.issue('operator-b',300000),revoke:t=>sessions.revoke(t)});
+
    }finally{await queueBroker.close();}
 
 
