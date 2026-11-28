@@ -70,15 +70,15 @@ function RuntimeToolbar({lang,pending,refresh,active=false,message}:{lang:Lang;p
     <svg className="runtime-lock" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
     <div><strong>{label.title}</strong><p>{label.detail}</p>{message&&<p role="status" data-testid="bat-decision-message">{message}</p>}</div>
    </div>
-   <button type="button" className="button secondary runtime-refresh" aria-disabled={pending} onClick={()=>{if(!pending)refresh();}}>
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/></svg>{copy[lang].refresh}
+   <button type="button" className="button secondary runtime-refresh" aria-label={active?copy[lang].refresh:undefined} title={active?copy[lang].refresh:undefined} aria-disabled={pending} onClick={()=>{if(!pending)refresh();}}>
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/></svg>{active?<span className="decision-refresh-label">{copy[lang].refresh}</span>:copy[lang].refresh}
    </button>
   </div>
  </section>;
 }
 function Screen({id,lang,display,runtime,rootRef}:{id:string;lang:Lang;display:Display;runtime?:ReactNode;rootRef?:Ref<HTMLDivElement>}){
  const source=screens[`${id}-${lang}`]??screens[`11-invalide-${lang}`];
- return <div ref={rootRef} className="j08-lab" lang={lang} dir={lang==='ar'?'rtl':'ltr'} data-testid="j08-r2" data-mode={display.kind} data-state={display.kind==='live'?(display.pending?'loading':display.state?.status??'unavailable'):id}>
+ return <div ref={rootRef} className="j08-lab" lang={lang} dir={lang==='ar'?'rtl':'ltr'} data-testid="j08-r2" data-mode={display.kind} data-decision={display.kind==='live'&&display.active?'active':undefined} data-state={display.kind==='live'?(display.pending?'loading':display.state?.status??'unavailable'):id}>
   {display.kind==='fixture'?source.map((node,i)=>renderNode(node,`${id}-${i}`,lang,display)):<>
    {source.filter(n=>typeof n!=='string'&&n.t==='header').map((n,i)=>renderNode(n,`header-${i}`,lang,display))}
    {runtime}

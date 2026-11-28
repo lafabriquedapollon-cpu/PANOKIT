@@ -169,3 +169,13 @@
 @media(max-width:760px){.j08-lab[data-mode=live] .runtime-inner{padding:10px 16px;gap:8px;flex-wrap:wrap}.j08-lab[data-mode=live] .runtime-message{flex:1 1 180px}.j08-lab[data-mode=live] .runtime-refresh{max-width:none;flex:0 0 auto}.j08-lab[data-mode=live] .runtime-message p{font-size:12px}}
 @media(max-width:480px){.j08-lab[data-mode=live] .runtime-inner{display:grid;grid-template-columns:minmax(0,1fr)}.j08-lab[data-mode=live] .runtime-refresh{justify-self:start;width:auto}}
 @media(max-width:350px){.j08-lab[data-mode=live] .runtime-inner{padding-inline:12px}}
+
+/* M5-R: active LAB only. Preserve the approved static/read-only surfaces. */
+.j08-lab[data-decision=active] main h1[tabindex="-1"]:focus-visible{outline:3px solid #1c6e9e;outline-offset:4px;border-radius:4px}
+@media(max-width:480px){
+ .j08-lab[data-decision=active] .runtime-inner{grid-template-columns:minmax(0,1fr) 48px;align-items:center;padding-block:8px}
+ .j08-lab[data-decision=active] .runtime-refresh{width:48px;min-width:48px;height:48px;padding:0;justify-self:end}
+ .j08-lab[data-decision=active] .decision-refresh-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+ .j08-lab[data-decision=active] .shell{padding-block-start:16px}
+ .j08-lab[data-decision=active] .stepper{margin-block:12px}
+}

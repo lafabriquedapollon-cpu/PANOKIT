@@ -33,6 +33,10 @@ export async function runM5({broker,next,provision,latestOtp,otpCount,decisionRo
    {
     const b=await next(),s=provision(b),n=otpCount(),{p,ctx,mutations}=await setup(lang,width,s);
     await state(p,'review');await p.getByTestId('bat-start').waitFor();check(key+'/review',await layout(p,lang)&&mutations.length===0);
+    if(width<=390){
+     const compact=await p.evaluate(()=>{const toolbar=document.querySelector('[data-testid=j08-runtime-toolbar]'),refresh=toolbar.querySelector('button'),cta=document.querySelector('[data-testid=bat-start]');return {toolbar:toolbar.getBoundingClientRect().height,width:refresh.getBoundingClientRect().width,height:refresh.getBoundingClientRect().height,label:refresh.getAttribute('aria-label'),ctaTop:cta.getBoundingClientRect().top,viewport:innerHeight};});
+     check(key+'/compact-toolbar',compact.toolbar<=120&&compact.width>=48&&compact.height>=48&&!!compact.label&&compact.ctaTop<=compact.viewport+80);
+    }
     await capture(p,key+'-review');
     await p.getByTestId('bat-start').focus();await p.keyboard.press('Enter');await p.getByTestId('bat-otp').waitFor();
     check(key+'/otp-focus',await focus(p,'[data-testid=bat-otp]'));check(key+'/otp-layout',await layout(p,lang)&&otpCount()===n+1&&mutations.length===1&&await p.getByTestId('bat-confirm').isDisabled());
@@ -40,7 +44,7 @@ export async function runM5({broker,next,provision,latestOtp,otpCount,decisionRo
     const m=latestOtp(),entry=lang==='ar'?m.code.replace(/[0-9]/g,c=>String.fromCharCode(0x660+Number(c))):m.code;
     await p.getByTestId('bat-otp').fill(entry);check(key+'/normalized',await p.getByTestId('bat-otp').inputValue()===m.code);
     await p.getByTestId('bat-confirm').focus();await p.keyboard.press('Enter');await state(p,'approved');
-    check(key+'/approved-focus',await focus(p,'main h1'));check(key+'/approved-pg',(await decisionRow()).decision==='approved'&&(await decisionRow()).locale===lang&&await count()===1&&mutations.length===2);
+    check(key+'/approved-focus',await focus(p,'main h1'));check(key+'/focus-style',await p.locator('main h1').evaluate(el=>getComputedStyle(el).outlineColor==='rgb(28, 110, 158)'&&getComputedStyle(el).outlineWidth==='3px'));check(key+'/approved-pg',(await decisionRow()).decision==='approved'&&(await decisionRow()).locale===lang&&await count()===1&&mutations.length===2);
     check(key+'/approved-version',(await p.getByTestId('bat-decision-version').innerText()).includes('V'+String(b.version).padStart(2,'0'))&&await p.locator('img.verified-image').count()===0&&await layout(p,lang));
     await capture(p,key+'-approved');await ctx.close();
    }
@@ -72,7 +76,7 @@ export async function runM5({broker,next,provision,latestOtp,otpCount,decisionRo
    check('revoked/no-consent',await count()===0&&mutations.length===2&&await p.getByTestId('bat-confirm').count()===0&&await p.locator('img.verified-image').count()===0);
    await capture(p,'ar-revoked');await ctx.close();
   }
-  check('capture-count',captures.length===42);assert.equal(checks.length,99);
+  check('capture-count',captures.length===42);assert.equal(checks.length,111);
  }finally{
   for(const ctx of contexts)await ctx.close().catch(()=>{});await browser.close();
   writeFileSync(join(out,'j08-m5-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks,captures},null,2));
