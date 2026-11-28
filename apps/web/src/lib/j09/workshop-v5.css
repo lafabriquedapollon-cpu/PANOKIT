@@ -57,3 +57,16 @@
  .v5-detail-actions{padding-top:6px}
  .v5-grid .v5-panelhead h2{font-size:17px}
 }
+
+/* R5-R1: retain the two-row desktop grid within the existing 1250px density budget. */
+@media(min-width:1101px){
+ .workshop-v5 main{padding-top:16px;padding-bottom:24px}
+ .v5-heading{margin-bottom:12px}.v5-heading h1{font-size:34px;margin:3px 0}
+ .v5-lock{padding-block:9px;margin-bottom:12px}.v5-lock strong{font-size:19px}
+ .v5-stats{margin-bottom:12px}.v5-stat{padding:10px 14px}.v5-stat strong{font-size:29px;margin-top:5px}
+ .v5-grid{gap:12px}.v5-panelhead{padding-block:10px}
+ .v5-tools{padding-top:8px}.v5-view-note{padding-block:4px 6px}
+ .v5-tablehead{padding-block:8px}.v5-row{padding-block:7px;min-height:58px}
+ .v5-pages{padding-block:8px}.v5-pad{padding-block:12px}
+ .v5-detail-ref{padding:10px}.v5-detailgrid{gap:8px}.v5-exact{margin:8px 0 12px!important}
+}

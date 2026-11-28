@@ -122,7 +122,10 @@ export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
     const k=lang+'-'+width;await state(p,'ready');
     a4r5(k+'/queue counts and no duplicate summary',await p.getByTestId('j09-count-0').innerText()==='12'&&await p.getByTestId('j09-summary').count()===0&&await p.locator('.v5-view-note').isVisible());
     if(width===1440){
-     a4r5(k+'/balanced desktop',await p.evaluate(()=>{const q=document.querySelector('#v5-queue').getBoundingClientRect(),d=document.querySelector('#v5-detail').getBoundingClientRect(),n=document.querySelector('#v5-notifications').getBoundingClientRect(),a=document.querySelector('#v5-about').getBoundingClientRect();return Math.abs(q.top-d.top)<4&&Math.abs(n.top-a.top)<4&&n.top>=Math.max(q.bottom,d.bottom)&&document.documentElement.scrollHeight<=1250;}));
+     const geometry=await p.evaluate(()=>{const rect=id=>{const r=document.querySelector(id).getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height};};return {q:rect('#v5-queue'),d:rect('#v5-detail'),n:rect('#v5-notifications'),a:rect('#v5-about'),height:document.documentElement.scrollHeight};});
+     console.log('J09_A4_R5_GEOMETRY '+JSON.stringify({k,...geometry}));
+     const {q,d,n,a,height}=geometry;
+     a4r5(k+'/balanced desktop',Math.abs(q.top-d.top)<4&&Math.abs(n.top-a.top)<4&&n.top>=Math.max(q.bottom,d.bottom)&&height<=1250);
     }else{
      a4r5(k+'/queue context',await p.locator('.v5-stats').isVisible()&&await p.locator('#v5-queue').isVisible());
     }
