@@ -885,8 +885,12 @@ try{
      await denied(()=>tx(c,'select j08_private.read_bat($1,$2,$3,$4)',[activeBatCase,version,sourceSession,linkHash()]));
      await denied(()=>c.query('select j08_private.read_workshop_queue_lab()'));
     }
-    await denied(()=>tx(work,'select j08_private.read_workshop_queue_lab()',[]));
-    await denied(()=>tx(client,'select j08_private.read_workshop_queue_lab()',[]));
+    // Open fresh principals: the earlier client was closed by the restart tests.
+    for(const role of ['j08_workshop_a','j08_client']){
+     const deniedReader=await login(role);
+     try{await denied(()=>tx(deniedReader,'select j08_private.read_workshop_queue_lab()',[]));}
+     finally{await close(deniedReader);}
+    }
    });
    await jt('A02 actual workshop separation and minimal queue, no fabricated counts',async()=>{
     const b=await next();assert.equal(b.version,version);assert.deepEqual(await a.read(),expected('awaiting'));
