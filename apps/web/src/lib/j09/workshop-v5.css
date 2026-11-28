@@ -36,3 +36,24 @@
 /* R4: focused mobile work surfaces; desktop retains contextual split view. */
 .v5-openhint,.v5-mobile-actions{display:none}.v5-detail-actions{padding:0 16px 16px}.v5-detail-actions .v5-back{min-height:46px}.v5-side .v5-detail{padding-bottom:5px}
 @media(max-width:760px){.v5-openhint{display:block;margin:0;padding:8px 2px 6px;font-size:12px;color:var(--muted)}.v5-mobile-actions{display:flex;padding:0 12px 14px}.v5-mobile-actions button{width:100%}.v5-grid aside.v5-side{display:none}.workshop-v5:not([data-mobile-view="v5-queue"]) .v5-grid>.v5-stack{display:none}.workshop-v5:not([data-mobile-view="v5-queue"]) .v5-grid aside.v5-side{display:grid}.workshop-v5:not([data-mobile-view="v5-queue"]) .v5-grid aside.v5-side>section{display:none}.workshop-v5[data-mobile-view="v5-detail"] #v5-detail,.workshop-v5[data-mobile-view="v5-notifications"] #v5-notifications,.workshop-v5[data-mobile-view="v5-about"] #v5-about{display:block!important}.v5-detail-actions{padding:0 14px 14px}.v5-row .v5-id{gap:6px}.v5-detail-ref strong{font-size:18px}.v5-side .v5-detailgrid{gap:10px}}
+
+/* R5: remove duplicated summary; retain scope/lock and the same data model. */
+.v5-title-mobile{display:none}.v5-view-note{margin:0;padding:7px 14px 9px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.v5-views{border-bottom:0;padding-bottom:4px}.v5-detailgrid{gap:12px}.v5-detailgrid .v5-pill{min-height:32px}.v5-detail-ref{padding:14px}.v5-exact{margin:12px 0 16px!important}
+@media(min-width:1101px){
+ .v5-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr);grid-template-areas:"queue detail" "notifications about";align-items:start;gap:16px}
+ .v5-grid>.v5-stack{grid-area:queue}.v5-grid aside.v5-side{display:contents;position:static}
+ #v5-detail{grid-area:detail}#v5-notifications{grid-area:notifications}#v5-about{grid-area:about}
+ .v5-tablehead,.v5-row{grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr))}
+ .v5-tablehead{font-size:13px}.v5-row .v5-pill{font-size:13px}
+ .v5-grid .v5-panelhead h2{font-size:17px}
+}
+@media(max-width:760px){
+ .v5-title-default{display:none}.v5-title-mobile{display:inline}
+ .workshop-v5:not([data-mobile-view="v5-queue"]) .v5-stats{display:none}
+ .workshop-v5:not([data-mobile-view="v5-queue"]) .v5-heading .v5-snapshot{display:none}
+ .workshop-v5:not([data-mobile-view="v5-queue"]) .v5-heading h1{font-size:23px}
+ .v5-view-note{padding:6px 10px 8px;font-size:11px}
+ .v5-detail-actions{padding-top:6px}
+ .v5-grid .v5-panelhead h2{font-size:17px}
+}
