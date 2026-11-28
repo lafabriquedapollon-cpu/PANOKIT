@@ -1,11 +1,17 @@
 'use client';
 
-import {createElement, useEffect, useState, type ReactNode} from 'react';
-import {readBatLabPreview,readBatLabStatus,type BatLabStatus,type BatLabState} from '../bat-lab-transport';
+import {createElement, useEffect, useRef, useState, type ReactNode, type ChangeEvent} from 'react';
+import {readBatLabPreview,readBatLabStatus,submitBatLabDecision,type BatLabDecisionInput,type BatLabStatus,type BatLabState} from '../bat-lab-transport';
 import {screens,type ScreenNode} from './screens';
 
 type Lang='fr'|'ar';
-type Display={kind:'fixture'}|{kind:'live';state?:BatLabState;url?:string;pending:boolean};
+type Phase='review'|'otp'|'refuse';
+type Controls={phase:Phase;busy:boolean;blocked:boolean;issued:boolean;code:string;setCode:(v:string)=>void;start:()=>void;refuse:()=>void;back:()=>void;confirm:()=>void;confirmRefusal:()=>void};
+type Display={kind:'fixture'}|{kind:'live';state?:BatLabState;url?:string;pending:boolean;controls?:Controls};
+const decisionCopy={
+ fr:{title:'Décision BAT · LAB',detail:'Code simulé uniquement. Aucun SMS réel, renouvellement ni fabrication.',uncertain:'Résultat indisponible. Actualisez le statut ; ne répétez pas la décision.',wrong:'Code incorrect. Saisissez le code à nouveau.',otpIntro:'Saisissez le code de test à six chiffres pour confirmer cette version.',otpNotice:'Un seul usage. Aucun SMS réel en LAB.'},
+ ar:{title:'قرار المعاينة · بيئة الاختبار',detail:'رمز تجريبي فقط. لا رسائل نصية حقيقية ولا تجديد ولا تصنيع.',uncertain:'النتيجة غير متاحة. حدّث الحالة ولا تكرر القرار.',wrong:'الرمز غير صحيح. أدخل الرمز مرة أخرى.',otpIntro:'أدخل رمز الاختبار المكوّن من ستة أرقام لتأكيد هذه النسخة.',otpNotice:'للاستخدام مرة واحدة. لا تُرسل رسائل حقيقية في بيئة الاختبار.'}
+};
 const mapping:Record<BatLabStatus,string>={waiting:'01-attente',review:'02-revue',approved:'04-approuve',refused:'05-refuse',expired:'06-expire',replaced:'07-remplace',locked:'08-verrouille'};
 const closed=new Set<BatLabStatus>(['expired','replaced','locked']);
 const copy={fr:{refresh:'Actualiser le statut',loading:'Vérification du statut…',readonly:'LAB en lecture seule : validation, refus, renouvellement et fabrication indisponibles.',alt:'Aperçu PNG vérifié du BAT',noPreview:'Aperçu indisponible pour cet état.',fixture:'MAQUETTE STATIQUE — aucune connexion ni action réelle.'},ar:{refresh:'تحديث الحالة',loading:'جارٍ التحقق من الحالة…',readonly:'بيئة اختبار للقراءة فقط: الموافقة والرفض والتجديد والتصنيع غير متاحة.',alt:'معاينة PNG تم التحقق منها',noPreview:'المعاينة غير متاحة في هذه الحالة.',fixture:'نموذج ثابت — لا اتصال ولا إجراء حقيقي.'}};
@@ -14,8 +20,15 @@ function renderNode(n:ScreenNode,key:string,lang:Lang,d:Display):ReactNode {
  if(typeof n==='string')return n;
  const a=n.a??{}, cls=typeof a.className==='string'?a.className.split(/\s+/):[];
  const live=d.kind==='live';
+ const controls=live?d.controls:undefined;
  // Never surface a synthetic SVG or fixture case facts in the live surface.
  if(live&&(cls.includes('facts')||cls.includes('statusmeta')||cls.includes('caption')))return null;
+ if(controls&&d.kind==='live'&&d.state?.status==='review'){
+  if(controls.phase!=='review'&&cls.includes('micro'))return null;
+  if(controls.phase==='refuse'&&(n.t==='textarea'||(n.t==='label'&&a.htmlFor==='reason')))return null;
+  if(controls.phase==='otp'&&cls.includes('intro'))return <p key={key} className="intro">{decisionCopy[lang].otpIntro}</p>;
+  if(controls.phase==='otp'&&cls.includes('notice'))return <div key={key} className="notice">{decisionCopy[lang].otpNotice}</div>;
+ }
  if(live&&Object.hasOwn(a,'data-preview')){
   if(d.state?.status!=='review'||!d.url)return null;
   return <div key={key} className="preview" data-preview="verified"><img className="verified-image" src={d.url} alt={copy[lang].alt} /></div>; // eslint-disable-line @next/next/no-img-element
@@ -26,6 +39,19 @@ function renderNode(n:ScreenNode,key:string,lang:Lang,d:Display):ReactNode {
  // The live toolbar is the only usable control; remove duplicate status-only CTAs.
  if(live&&n.t==='button'&&d.state&&['waiting','approved','refused'].includes(d.state.status))return null;
  if(n.t==='button'||n.t==='input'||n.t==='textarea'||n.t==='fieldset')props.disabled=true;
+ if(controls&&d.kind==='live'&&d.state?.status==='review'&&d.url){
+  const disabled=controls.busy||controls.blocked;
+  if(n.t==='button'){
+   const secondary=cls.includes('secondary');
+   const action=controls.phase==='review'?(secondary?controls.refuse:controls.start):secondary?controls.back:controls.phase==='otp'?controls.confirm:controls.confirmRefusal;
+   const testid=controls.phase==='review'?(secondary?'bat-refuse':'bat-start'):secondary?'bat-back':controls.phase==='otp'?'bat-confirm':'bat-confirm-refusal';
+   props.disabled=disabled||(controls.phase==='otp'&&!secondary&&!/^\d{6}$/.test(controls.code));
+   props.onClick=action;props['data-testid']=testid;
+  }
+  if(n.t==='input'&&a.id==='otp'){
+   props.disabled=disabled;props.value=controls.code;props.onChange=(e:ChangeEvent<HTMLInputElement>)=>controls.setCode(e.target.value.replace(/[^0-9]/g,'').slice(0,6));props['data-testid']='bat-otp';
+  }
+ }
  if(live&&d.state?.status==='approved'&&cls.includes('layout'))props.className='layout single';
  const children=n.c?.map((x,i)=>renderNode(x,`${key}-${i}`,lang,d))??[];
  return createElement(n.t,props,...children);
@@ -34,13 +60,13 @@ const runtimeCopy={
  fr:{title:'Consultation en lecture seule',detail:'Validation, refus, renouvellement et fabrication indisponibles dans le LAB.',footer:'© PANOKIT · Consultation LAB',privacy:'Aucune opération réelle'},
  ar:{title:'عرض للقراءة فقط',detail:'الموافقة والرفض والتجديد والتصنيع غير متاحة في بيئة الاختبار.',footer:'© PANOKIT · عرض تجريبي',privacy:'لا عمليات حقيقية'}
 };
-function RuntimeToolbar({lang,pending,refresh}:{lang:Lang;pending:boolean;refresh:()=>void}){
- const label=runtimeCopy[lang];
+function RuntimeToolbar({lang,pending,refresh,active=false,message}:{lang:Lang;pending:boolean;refresh:()=>void;active?:boolean;message?:string}){
+ const label=active?decisionCopy[lang]:runtimeCopy[lang];
  return <section className="runtime-status" aria-label={label.title} data-testid="j08-runtime-toolbar">
   <div className="runtime-inner">
    <div className="runtime-message">
     <svg className="runtime-lock" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-    <div><strong>{label.title}</strong><p>{label.detail}</p></div>
+    <div><strong>{label.title}</strong><p>{label.detail}</p>{message&&<p role="status" data-testid="bat-decision-message">{message}</p>}</div>
    </div>
    <button type="button" className="button secondary runtime-refresh" aria-disabled={pending} onClick={()=>{if(!pending)refresh();}}>
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/></svg>{copy[lang].refresh}
@@ -64,20 +90,31 @@ function Screen({id,lang,display,runtime}:{id:string;lang:Lang;display:Display;r
 export function BatR2Fixture({id,lang}:{id:string;lang:Lang}){
  return <><p className="j08-fixture-note" lang={lang} dir={lang==='ar'?'rtl':'ltr'}>{copy[lang].fixture}</p><Screen id={id} lang={lang} display={{kind:'fixture'}}/></>;
 }
-type Result={generation:number;state?:BatLabState;url?:string};
+type Result={generation:number;state?:BatLabState;url?:string;expiresAt?:number};
 /** Only the existing authenticated loopback broker can supply live state. No mutation API. */
-export function BatR2ReadOnly({lang}:{lang:Lang}){
+export function BatR2ReadOnly({lang}:{lang:Lang}){return <BatR2Runtime lang={lang}/>;}
+/** LAB-only explicit opt-in; never use in a public page. */
+export function BatR2DecisionLab({lang}:{lang:Lang}){return <BatR2Runtime lang={lang} active/>;}
+function BatR2Runtime({lang,active=false}:{lang:Lang;active?:boolean}){
  const [generation,setGeneration]=useState(0);
  const [result,setResult]=useState<Result|null>(null);
  const [visible,setVisible]=useState(true);
- const refresh=()=>setGeneration(x=>x+1);
+ const [phase,setPhase]=useState<Phase>('review');
+ const [code,setCode]=useState('');
+ const [issued,setIssued]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [blocked,setBlocked]=useState(false);
+ const [message,setMessage]=useState<'wrong'|'uncertain'|undefined>();
+ const operation=useRef<AbortController|null>(null);
+ const refresh=()=>{if(!operation.current)setGeneration(x=>x+1);};
  useEffect(()=>{
-  const visibility=()=>{setVisible(document.visibilityState==='visible');setGeneration(x=>x+1);};
-  const hide=()=>{setVisible(false);setGeneration(x=>x+1);};
+  const invalidate=()=>{if(active){operation.current?.abort();operation.current=null;setBusy(false);setBlocked(true);setCode('');setPhase('review');setMessage('uncertain');}};
+  const visibility=()=>{if(document.visibilityState!=='visible')invalidate();setVisible(document.visibilityState==='visible');setGeneration(x=>x+1);};
+  const hide=()=>{invalidate();setVisible(false);setGeneration(x=>x+1);};
   const show=()=>{setVisible(document.visibilityState==='visible');setGeneration(x=>x+1);};
   document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show);
-  return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);};
- },[]);
+  return()=>{operation.current?.abort();operation.current=null;document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);};
+ },[active]);
  useEffect(()=>{
   if(!visible)return;
   const controller=new AbortController();let url:string|undefined;
@@ -98,18 +135,40 @@ export function BatR2ReadOnly({lang}:{lang:Lang}){
      if(last.value.status!=='review')setResult({generation,state:last.value});else unavailable();return;
     }
     url=URL.createObjectURL(image.value.blob);
-    if(!controller.signal.aborted)setResult({generation,state:last.value,url});else URL.revokeObjectURL(url);
+    if(!controller.signal.aborted)setResult({generation,state:last.value,url,expiresAt:performance.now()+15000});else URL.revokeObjectURL(url);
    }catch{unavailable();}
   };
   // Delay the initial request until React StrictMode's rehearsal cleanup has run.
   const start=window.setTimeout(()=>{void run();},0);
   // Bounded display lifetime; previously delivered pixels cannot be remotely revoked.
-  const expiry=window.setTimeout(()=>{setGeneration(x=>x+1);},15000);
+  const expiry=window.setTimeout(()=>{if(!operation.current)setGeneration(x=>x+1);},15000);
   return()=>{controller.abort();window.clearTimeout(start);window.clearTimeout(expiry);if(url)URL.revokeObjectURL(url);};
  },[generation,visible]);
  const current=visible&&result?.generation===generation?result:null;
  const pending=visible&&!current;
  const state=current?.state;
- const id=state?mapping[state.status]:'11-invalide';
- return <Screen id={id} lang={lang} display={{kind:'live',state,url:current?.url,pending}} runtime={<RuntimeToolbar lang={lang} pending={pending} refresh={refresh}/>}/>;
+ const ready=active&&visible&&!pending&&!busy&&!blocked&&state?.status==='review'&&!!current?.url;
+ const valid=()=>ready&&!operation.current&&document.visibilityState==='visible'&&performance.now()<(current?.expiresAt??0);
+ const submit=async(input:BatLabDecisionInput)=>{
+  if(!valid()||!state)return;
+  const controller=new AbortController();operation.current=controller;setBusy(true);setCode('');setMessage(undefined);
+  // A slow or lost acknowledgement is ambiguous; never automatically repeat.
+  const timeout=window.setTimeout(()=>controller.abort(),8000);
+  try{
+   const r=await submitBatLabDecision(input,state.version,controller.signal);
+   if(operation.current!==controller)return;
+   if(r.status!=='ok'||controller.signal.aborted){setBlocked(true);setPhase('review');setMessage('uncertain');}
+   else if(r.value.result==='otp-sent'){setIssued(true);setPhase('otp');}
+   else if(r.value.result==='wrong'){setMessage('wrong');setPhase('otp');}
+   else{setBlocked(true);setPhase('review');}
+  }finally{
+   window.clearTimeout(timeout);
+   if(operation.current===controller){operation.current=null;setBusy(false);setGeneration(x=>x+1);}
+  }
+ };
+ const shownPhase=state?.status==='review'&&!blocked?phase:'review';
+ const controls:Controls|undefined=active&&state?.status==='review'?{phase:shownPhase,busy,blocked:!ready,issued,code,setCode,start:()=>{if(valid()){if(issued)setPhase('otp');else void submit({action:'request-otp'});}},refuse:()=>{if(valid()){setCode('');setPhase('refuse');}},back:()=>{if(valid()){setCode('');setMessage(undefined);setPhase('review');}},confirm:()=>{if(valid()&&issued&&/^\d{6}$/.test(code))void submit({action:'confirm',explicit:true,locale:lang,code});},confirmRefusal:()=>{if(valid())void submit({action:'refuse',explicit:true,locale:lang});}}:undefined;
+ const id=state?.status==='review'&&active&&shownPhase!=='review'?(shownPhase==='otp'?'03-otp':'14-confirm-refus'):state?mapping[state.status]:'11-invalide';
+ return <Screen id={id} lang={lang} display={{kind:'live',state,url:current?.url,pending,controls}} runtime={<RuntimeToolbar lang={lang} pending={pending||busy} refresh={refresh} active={active} message={active&&message?decisionCopy[lang][message]:undefined}/>}/>;
+
 }

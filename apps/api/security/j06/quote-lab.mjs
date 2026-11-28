@@ -865,6 +865,9 @@ try{
     });
    }finally{globalThis.fetch=nativeFetch;if(priorWindow)Object.defineProperty(globalThis,'window',priorWindow);else delete globalThis.window;}
    assert.equal(m4Passed,4);console.log('J08_M4A_RESULT '+JSON.stringify({passed:m4Passed,failed:0,notRun:0}));
+   const {runM4B}=await import('./bat-react-m4b-lab.mjs');
+   await runM4B({broker:mutationBroker,next,provision,latestOtp:()=>fakeMessages.at(-1),otpCount:()=>fakeMessages.length,decisionRow:row,count});
+
 
   }finally{await mutationBroker.close();}
  }

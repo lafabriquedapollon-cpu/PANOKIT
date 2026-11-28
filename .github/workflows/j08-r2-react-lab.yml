@@ -29,12 +29,12 @@ jobs:
           mkdir -p apps/web/src/app/bat/react-proof
           trap 'rm -f apps/web/src/app/bat/react-proof/page.tsx; rmdir apps/web/src/app/bat/react-proof apps/web/src/app/bat' EXIT
           cat > apps/web/src/app/bat/react-proof/page.tsx <<'TSX'
-          import {BatR2Fixture,BatR2ReadOnly} from '@/lib/j08/r2/bat-r2';
+          import {BatR2Fixture,BatR2ReadOnly,BatR2DecisionLab} from '@/lib/j08/r2/bat-r2';
           import '@/lib/j08/r2/r2.css';
           export const dynamic='force-dynamic';
-          export default async function Page({searchParams}:{searchParams:Promise<{lang?:string;fixture?:string}>}){
+          export default async function Page({searchParams}:{searchParams:Promise<{lang?:string;fixture?:string;active?:string}>}){
             const p=await searchParams,lang=p.lang==='ar'?'ar':'fr';
-            return typeof p.fixture==='string' ? <BatR2Fixture id={p.fixture} lang={lang}/> : <BatR2ReadOnly lang={lang}/>;
+            return typeof p.fixture==='string' ? <BatR2Fixture id={p.fixture} lang={lang}/> : p.active==='1' ? <BatR2DecisionLab lang={lang}/> : <BatR2ReadOnly lang={lang}/>;
           }
           TSX
           pnpm build
@@ -93,7 +93,7 @@ jobs:
             npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
             node quote-lab.mjs --disposable-lab
           )
-          (cd "$J08_EVIDENCE"; sha256sum *.png j08-r2-report.json j08-d2a-report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+          (cd "$J08_EVIDENCE"; sha256sum *.png j08-r2-report.json j08-d2a-report.json j08-m4b-report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
       - name: Upload isolated evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
