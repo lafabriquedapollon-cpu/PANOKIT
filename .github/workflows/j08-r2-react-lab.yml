@@ -104,7 +104,7 @@ jobs:
             npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
             node quote-lab.mjs --disposable-lab
           )
-          (cd "$J08_EVIDENCE"; sha256sum *.png j08-r2-report.json j08-d2a-report.json j08-m4b-report.json j08-m5-report.json j09-v5-report.json j09-v5-a4-report.json j09-v5-a4-r2-report.json j09-v5-a4-r3-report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+          (cd "$J08_EVIDENCE"; sha256sum *.png j08-r2-report.json j08-d2a-report.json j08-m4b-report.json j08-m5-report.json j09-v5-report.json j09-v5-a4-report.json j09-v5-a4-r2-report.json j09-v5-a4-r3-report.json j09-v5-a4-r4-report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
       - name: Upload isolated evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
