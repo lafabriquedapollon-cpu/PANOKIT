@@ -7,10 +7,11 @@ import {chromium} from '/tmp/panokit-playwright/node_modules/playwright/index.mj
 export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
  const origin=process.env.J08_D2_REACT_ORIGIN,out=process.env.J08_D2_EVIDENCE;
  assert.equal(origin,'http://127.0.0.1:39178');assert(out);
- const browser=await chromium.launch({headless:true}),checks=[],captures=[],audit=[],r2=[],r2Captures=[];
+ const browser=await chromium.launch({headless:true}),checks=[],captures=[],audit=[],r2=[],r2Captures=[],r3=[],r3Captures=[];
  const check=(name,value)=>{checks.push({name,pass:!!value});assert.ok(value,name);};
  const a4=(name,value)=>{audit.push({name,pass:!!value});assert.ok(value,name);};
  const a4r2=(name,value)=>{r2.push({name,pass:!!value});assert.ok(value,name);};
+ const a4r3=(name,value)=>{r3.push({name,pass:!!value});assert.ok(value,name);};
  async function setup(lang,width,token,malformed=false,mutate=null){
   const ctx=await browser.newContext({viewport:{width,height:844}}),p=await ctx.newPage();
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
@@ -71,7 +72,25 @@ export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
     a4r2(k+'/no overflow',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    }finally{await ctx.close();}
   }
+  // UI-only bounded 12-case fixture; server ACL proof remains separate.
+  const longFixture=v=>({...v,cases:Array.from({length:12},(_,i)=>({caseId:String(i+1).padStart(8,'0')+'-1111-4111-8111-'+String(i+1).padStart(12,'0'),version:i%3===0?0:1,technical:i%3===0?'review':'feasible',bat:i%3===0?'draft':i%3===1?'awaiting':'approved',production:'not-released',manufacturable:false}))});
+  for(const lang of ['fr','ar'])for(const width of [390,1440]){
+   const {ctx,p,errors}=await setup(lang,width,tokenA,false,longFixture);
+   try{
+    const k=lang+'-'+width;await state(p,'ready');
+    a4r3(k+'/bounded queue',await p.getByTestId('j09-case').count()===5&&await p.getByTestId('j09-count-0').innerText()==='12'&&await p.getByTestId('j09-page').innerText()==='1/3');
+    a4r3(k+'/derived work views',await p.getByTestId('j09-view-technical').locator('bdi').innerText()==='4'&&await p.getByTestId('j09-view-bat').locator('bdi').innerText()==='4'&&await p.getByTestId('j09-view-approved').locator('bdi').innerText()==='4');
+    const file='j09-v5-r3-synthetic-'+k+'.png';await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:join(out,file),fullPage:true,animations:'disabled'});r3Captures.push(file);
+    await p.getByTestId('j09-next').click();a4r3(k+'/page two',await p.getByTestId('j09-page').innerText()==='2/3'&&await p.getByTestId('j09-case').count()===5);
+    await p.getByTestId('j09-next').click();a4r3(k+'/last page',await p.getByTestId('j09-page').innerText()==='3/3'&&await p.getByTestId('j09-case').count()===2&&await p.getByTestId('j09-next').isDisabled());
+    await p.getByTestId('j09-search').fill('00000012-1111-4111-8111-000000000012');a4r3(k+'/exact local search',await p.getByTestId('j09-case').count()===1&&await p.getByTestId('j09-selected').innerText()==='00000012-1111-4111-8111-000000000012'&&await p.getByTestId('j09-page').count()===0);
+    await p.getByTestId('j09-case').click();await p.waitForFunction(()=>document.activeElement?.id==='v5-detail');await p.getByTestId('j09-back').click();a4r3(k+'/return focus',await p.getByTestId('j09-case').evaluate(el=>document.activeElement===el));
+    await p.getByTestId('j09-reset').click();await p.getByTestId('j09-view-technical').click();a4r3(k+'/technical work view',await p.getByTestId('j09-case').count()===4&&await p.getByTestId('j09-view-technical').getAttribute('aria-pressed')==='true');
+    await p.locator('.v5-filter select').selectOption('approved');a4r3(k+'/combined filter empty',await p.getByTestId('j09-case').count()===0&&await p.getByTestId('j09-selected').count()===0);
+    await p.getByTestId('j09-reset').click();a4r3(k+'/reset and no storage',await p.getByTestId('j09-case').count()===5&&await p.getByTestId('j09-search').inputValue()===''&&await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&localStorage.length===0&&sessionStorage.length===0)&&errors.length===0);
+   }finally{await ctx.close();}
+  }
   {const {ctx,p}=await setup('fr',390,tokenA);try{await state(p,'ready');revoke(tokenA);await p.getByTestId('j09-refresh').click();await state(p,'unavailable');check('revoked clears previous data',await p.getByTestId('j09-case').count()===0&&await p.getByTestId('j09-selected').count()===0);await capture(p,'revoked');}finally{await ctx.close();}}
-  assert.equal(checks.length,35);assert.equal(captures.length,10);assert.equal(audit.length,50);assert.equal(r2.length,20);assert.equal(r2Captures.length,4);
- }finally{await browser.close();writeFileSync(join(out,'j09-v5-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks,captures},null,2));console.log('J09_A3_RESULT '+JSON.stringify({passed:checks.filter(x=>x.pass).length,total:checks.length,captures:captures.length}));writeFileSync(join(out,'j09-v5-a4-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks:audit,captures},null,2));console.log('J09_A4_RESULT '+JSON.stringify({passed:audit.filter(x=>x.pass).length,total:audit.length}));writeFileSync(join(out,'j09-v5-a4-r2-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic multi-case fixture, not PG17 data',checks:r2,captures:r2Captures},null,2));console.log('J09_A4_R2_RESULT '+JSON.stringify({passed:r2.filter(x=>x.pass).length,total:r2.length,captures:r2Captures.length}));}
+  assert.equal(checks.length,35);assert.equal(captures.length,10);assert.equal(audit.length,50);assert.equal(r2.length,20);assert.equal(r2Captures.length,4);assert.equal(r3.length,36);assert.equal(r3Captures.length,4);
+ }finally{await browser.close();writeFileSync(join(out,'j09-v5-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks,captures},null,2));console.log('J09_A3_RESULT '+JSON.stringify({passed:checks.filter(x=>x.pass).length,total:checks.length,captures:captures.length}));writeFileSync(join(out,'j09-v5-a4-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks:audit,captures},null,2));console.log('J09_A4_RESULT '+JSON.stringify({passed:audit.filter(x=>x.pass).length,total:audit.length}));writeFileSync(join(out,'j09-v5-a4-r2-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic multi-case fixture, not PG17 data',checks:r2,captures:r2Captures},null,2));console.log('J09_A4_R2_RESULT '+JSON.stringify({passed:r2.filter(x=>x.pass).length,total:r2.length,captures:r2Captures.length}));writeFileSync(join(out,'j09-v5-a4-r3-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic 12-case fixture, not PG17 population',checks:r3,captures:r3Captures},null,2));console.log('J09_A4_R3_RESULT '+JSON.stringify({passed:r3.filter(x=>x.pass).length,total:r3.length,captures:r3Captures.length}));}
 }
