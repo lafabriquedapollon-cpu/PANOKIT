@@ -1,16 +1,16 @@
 'use client';
 
-import {createElement, useEffect, useRef, useState, type ReactNode, type ChangeEvent} from 'react';
+import {createElement, useEffect, useRef, useState, type ReactNode, type ChangeEvent, type Ref} from 'react';
 import {readBatLabPreview,readBatLabStatus,submitBatLabDecision,type BatLabDecisionInput,type BatLabStatus,type BatLabState} from '../bat-lab-transport';
 import {screens,type ScreenNode} from './screens';
 
 type Lang='fr'|'ar';
 type Phase='review'|'otp'|'refuse';
 type Controls={phase:Phase;busy:boolean;blocked:boolean;issued:boolean;code:string;setCode:(v:string)=>void;start:()=>void;refuse:()=>void;back:()=>void;confirm:()=>void;confirmRefusal:()=>void};
-type Display={kind:'fixture'}|{kind:'live';state?:BatLabState;url?:string;pending:boolean;controls?:Controls};
+type Display={kind:'fixture'}|{kind:'live';state?:BatLabState;url?:string;pending:boolean;controls?:Controls;active?:boolean};
 const decisionCopy={
- fr:{title:'Décision BAT · LAB',detail:'Code simulé uniquement. Aucun SMS réel, renouvellement ni fabrication.',uncertain:'Résultat indisponible. Actualisez le statut ; ne répétez pas la décision.',wrong:'Code incorrect. Saisissez le code à nouveau.',otpIntro:'Saisissez le code de test à six chiffres pour confirmer cette version.',otpNotice:'Un seul usage. Aucun SMS réel en LAB.'},
- ar:{title:'قرار المعاينة · بيئة الاختبار',detail:'رمز تجريبي فقط. لا رسائل نصية حقيقية ولا تجديد ولا تصنيع.',uncertain:'النتيجة غير متاحة. حدّث الحالة ولا تكرر القرار.',wrong:'الرمز غير صحيح. أدخل الرمز مرة أخرى.',otpIntro:'أدخل رمز الاختبار المكوّن من ستة أرقام لتأكيد هذه النسخة.',otpNotice:'للاستخدام مرة واحدة. لا تُرسل رسائل حقيقية في بيئة الاختبار.'}
+ fr:{title:'Décision BAT · LAB',detail:'Code simulé uniquement. Aucun SMS réel, renouvellement ni fabrication.',uncertain:'Résultat indisponible. Actualisez le statut ; ne répétez pas la décision.',wrong:'Code incorrect. Saisissez le code à nouveau.',otpIntro:'Saisissez le code de test à six chiffres pour confirmer cette version.',otpNotice:'Usage unique · 5 tentatives maximum. Aucun SMS réel en LAB.',otpLabel:'Code de test à 6 chiffres',versionLabel:'Version de la décision'},
+ ar:{title:'قرار المعاينة · بيئة الاختبار',detail:'رمز تجريبي فقط. لا رسائل نصية حقيقية ولا تجديد ولا تصنيع.',uncertain:'النتيجة غير متاحة. حدّث الحالة ولا تكرر القرار.',wrong:'الرمز غير صحيح. أدخل الرمز مرة أخرى.',otpIntro:'أدخل رمز الاختبار المكوّن من ستة أرقام لتأكيد هذه النسخة.',otpNotice:'للاستخدام مرة واحدة · 5 محاولات كحد أقصى. لا رسائل حقيقية في بيئة الاختبار.',otpLabel:'رمز اختبار من 6 أرقام',versionLabel:'نسخة القرار'}
 };
 const mapping:Record<BatLabStatus,string>={waiting:'01-attente',review:'02-revue',approved:'04-approuve',refused:'05-refuse',expired:'06-expire',replaced:'07-remplace',locked:'08-verrouille'};
 const closed=new Set<BatLabStatus>(['expired','replaced','locked']);
@@ -26,6 +26,7 @@ function renderNode(n:ScreenNode,key:string,lang:Lang,d:Display):ReactNode {
  if(controls&&d.kind==='live'&&d.state?.status==='review'){
   if(controls.phase!=='review'&&cls.includes('micro'))return null;
   if(controls.phase==='refuse'&&(n.t==='textarea'||(n.t==='label'&&a.htmlFor==='reason')))return null;
+  if(controls.phase==='otp'&&n.t==='label'&&a.htmlFor==='otp')return <label key={key} className="formlabel" htmlFor="otp">{decisionCopy[lang].otpLabel}</label>;
   if(controls.phase==='otp'&&cls.includes('intro'))return <p key={key} className="intro">{decisionCopy[lang].otpIntro}</p>;
   if(controls.phase==='otp'&&cls.includes('notice'))return <div key={key} className="notice">{decisionCopy[lang].otpNotice}</div>;
  }
@@ -49,11 +50,12 @@ function renderNode(n:ScreenNode,key:string,lang:Lang,d:Display):ReactNode {
    props.onClick=action;props['data-testid']=testid;
   }
   if(n.t==='input'&&a.id==='otp'){
-   props.disabled=disabled;props.value=controls.code;props.onChange=(e:ChangeEvent<HTMLInputElement>)=>controls.setCode(e.target.value.replace(/[^0-9]/g,'').slice(0,6));props['data-testid']='bat-otp';
+   props.disabled=disabled;props.value=controls.code;props.onChange=(e:ChangeEvent<HTMLInputElement>)=>controls.setCode(e.target.value.replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)<0x6f0?0x660:0x6f0))).replace(/[^0-9]/g,'').slice(0,6));props['data-testid']='bat-otp';
   }
  }
  if(live&&d.state?.status==='approved'&&cls.includes('layout'))props.className='layout single';
  const children=n.c?.map((x,i)=>renderNode(x,`${key}-${i}`,lang,d))??[];
+ if(d.kind==='live'&&d.active&&d.state&&['approved','refused'].includes(d.state.status)&&cls.includes('statebody'))children.push(<p className="muted" data-testid="bat-decision-version" key={`${key}-version`}>{decisionCopy[lang].versionLabel} : <bdi>V{String(d.state.version).padStart(2,'0')}</bdi></p>);
  return createElement(n.t,props,...children);
 }
 const runtimeCopy={
@@ -74,9 +76,9 @@ function RuntimeToolbar({lang,pending,refresh,active=false,message}:{lang:Lang;p
   </div>
  </section>;
 }
-function Screen({id,lang,display,runtime}:{id:string;lang:Lang;display:Display;runtime?:ReactNode}){
+function Screen({id,lang,display,runtime,rootRef}:{id:string;lang:Lang;display:Display;runtime?:ReactNode;rootRef?:Ref<HTMLDivElement>}){
  const source=screens[`${id}-${lang}`]??screens[`11-invalide-${lang}`];
- return <div className="j08-lab" lang={lang} dir={lang==='ar'?'rtl':'ltr'} data-testid="j08-r2" data-mode={display.kind} data-state={display.kind==='live'?(display.pending?'loading':display.state?.status??'unavailable'):id}>
+ return <div ref={rootRef} className="j08-lab" lang={lang} dir={lang==='ar'?'rtl':'ltr'} data-testid="j08-r2" data-mode={display.kind} data-state={display.kind==='live'?(display.pending?'loading':display.state?.status??'unavailable'):id}>
   {display.kind==='fixture'?source.map((node,i)=>renderNode(node,`${id}-${i}`,lang,display)):<>
    {source.filter(n=>typeof n!=='string'&&n.t==='header').map((n,i)=>renderNode(n,`header-${i}`,lang,display))}
    {runtime}
@@ -106,6 +108,8 @@ function BatR2Runtime({lang,active=false}:{lang:Lang;active?:boolean}){
  const [blocked,setBlocked]=useState(false);
  const [message,setMessage]=useState<'wrong'|'uncertain'|undefined>();
  const operation=useRef<AbortController|null>(null);
+ const rootRef=useRef<HTMLDivElement>(null);
+ const focusIntent=useRef(false);
  const refresh=()=>{if(!operation.current)setGeneration(x=>x+1);};
  useEffect(()=>{
   const invalidate=()=>{if(active){operation.current?.abort();operation.current=null;setBusy(false);setBlocked(true);setCode('');setPhase('review');setMessage('uncertain');}};
@@ -141,9 +145,9 @@ function BatR2Runtime({lang,active=false}:{lang:Lang;active?:boolean}){
   // Delay the initial request until React StrictMode's rehearsal cleanup has run.
   const start=window.setTimeout(()=>{void run();},0);
   // Bounded display lifetime; previously delivered pixels cannot be remotely revoked.
-  const expiry=window.setTimeout(()=>{if(!operation.current)setGeneration(x=>x+1);},15000);
+  const expiry=window.setTimeout(()=>{if(!operation.current){if(active&&rootRef.current?.contains(document.activeElement)&&document.activeElement?.matches('[data-testid=bat-otp]'))focusIntent.current=true;setGeneration(x=>x+1);}},15000);
   return()=>{controller.abort();window.clearTimeout(start);window.clearTimeout(expiry);if(url)URL.revokeObjectURL(url);};
- },[generation,visible]);
+ },[generation,visible,active]);
  const current=visible&&result?.generation===generation?result:null;
  const pending=visible&&!current;
  const state=current?.state;
@@ -151,7 +155,7 @@ function BatR2Runtime({lang,active=false}:{lang:Lang;active?:boolean}){
  const valid=()=>ready&&!operation.current&&document.visibilityState==='visible'&&performance.now()<(current?.expiresAt??0);
  const submit=async(input:BatLabDecisionInput)=>{
   if(!valid()||!state)return;
-  const controller=new AbortController();operation.current=controller;setBusy(true);setCode('');setMessage(undefined);
+  const controller=new AbortController();operation.current=controller;focusIntent.current=true;setBusy(true);setCode('');setMessage(undefined);
   // A slow or lost acknowledgement is ambiguous; never automatically repeat.
   const timeout=window.setTimeout(()=>controller.abort(),8000);
   try{
@@ -167,8 +171,13 @@ function BatR2Runtime({lang,active=false}:{lang:Lang;active?:boolean}){
   }
  };
  const shownPhase=state?.status==='review'&&!blocked?phase:'review';
- const controls:Controls|undefined=active&&state?.status==='review'?{phase:shownPhase,busy,blocked:!ready,issued,code,setCode,start:()=>{if(valid()){if(issued)setPhase('otp');else void submit({action:'request-otp'});}},refuse:()=>{if(valid()){setCode('');setPhase('refuse');}},back:()=>{if(valid()){setCode('');setMessage(undefined);setPhase('review');}},confirm:()=>{if(valid()&&issued&&/^\d{6}$/.test(code))void submit({action:'confirm',explicit:true,locale:lang,code});},confirmRefusal:()=>{if(valid())void submit({action:'refuse',explicit:true,locale:lang});}}:undefined;
+ useEffect(()=>{
+  if(!active||pending||busy||!focusIntent.current)return;
+  const root=rootRef.current,target=(state?.status==='review'&&shownPhase==='otp'?root?.querySelector<HTMLElement>('[data-testid=bat-otp]'):root?.querySelector<HTMLElement>('main h1'));
+  if(target){if(target.tagName==='H1')target.tabIndex=-1;target.focus();focusIntent.current=false;}
+ },[active,pending,busy,shownPhase,state?.status,generation]);
+ const controls:Controls|undefined=active&&state?.status==='review'?{phase:shownPhase,busy,blocked:!ready,issued,code,setCode,start:()=>{if(valid()){if(issued){focusIntent.current=true;setPhase('otp');}else void submit({action:'request-otp'});}},refuse:()=>{if(valid()){focusIntent.current=true;setCode('');setPhase('refuse');}},back:()=>{if(valid()){focusIntent.current=true;setCode('');setMessage(undefined);setPhase('review');}},confirm:()=>{if(valid()&&issued&&/^\d{6}$/.test(code))void submit({action:'confirm',explicit:true,locale:lang,code});},confirmRefusal:()=>{if(valid())void submit({action:'refuse',explicit:true,locale:lang});}}:undefined;
  const id=state?.status==='review'&&active&&shownPhase!=='review'?(shownPhase==='otp'?'03-otp':'14-confirm-refus'):state?mapping[state.status]:'11-invalide';
- return <Screen id={id} lang={lang} display={{kind:'live',state,url:current?.url,pending,controls}} runtime={<RuntimeToolbar lang={lang} pending={pending||busy} refresh={refresh} active={active} message={active&&message?decisionCopy[lang][message]:undefined}/>}/>;
+ return <Screen rootRef={rootRef} id={id} lang={lang} display={{kind:'live',state,url:current?.url,pending,controls,active}} runtime={<RuntimeToolbar lang={lang} pending={pending||busy} refresh={refresh} active={active} message={active&&message?decisionCopy[lang][message]:undefined}/>}/>;
 
 }
