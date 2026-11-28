@@ -17,7 +17,9 @@ export function WorkshopV5({initialLang="fr"}:{initialLang?:Lang}){
   const clear=()=>{abort.current?.abort();setState({kind:"unavailable"});};
   const visibility=()=>{if(document.visibilityState==="visible")start();else clear();};
   const restore=(e:PageTransitionEvent)=>{if(e.persisted)visibility();};
-  start();const interval=window.setInterval(()=>{if(document.visibilityState==="visible")start();},30000);
+  // Initial render is already loading; only the asynchronous result updates state.
+  if(document.visibilityState==="visible"){const initial=new AbortController();abort.current=initial;void readQueue(initial.signal).then(q=>{if(!initial.signal.aborted)setState(q?{kind:"ready",queue:q}:{kind:"unavailable"});});}
+  const interval=window.setInterval(()=>{if(document.visibilityState==="visible")start();},30000);
   document.addEventListener("visibilitychange",visibility);window.addEventListener("pagehide",clear);window.addEventListener("pageshow",restore);
   return()=>{abort.current?.abort();window.clearInterval(interval);document.removeEventListener("visibilitychange",visibility);window.removeEventListener("pagehide",clear);window.removeEventListener("pageshow",restore);};
  },[start]);
