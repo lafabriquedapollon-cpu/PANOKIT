@@ -7,9 +7,10 @@ import {chromium} from '/tmp/panokit-playwright/node_modules/playwright/index.mj
 export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
  const origin=process.env.J08_D2_REACT_ORIGIN,out=process.env.J08_D2_EVIDENCE;
  assert.equal(origin,'http://127.0.0.1:39178');assert(out);
- const browser=await chromium.launch({headless:true}),checks=[],captures=[],audit=[];
+ const browser=await chromium.launch({headless:true}),checks=[],captures=[],audit=[],r2=[],r2Captures=[];
  const check=(name,value)=>{checks.push({name,pass:!!value});assert.ok(value,name);};
  const a4=(name,value)=>{audit.push({name,pass:!!value});assert.ok(value,name);};
+ const a4r2=(name,value)=>{r2.push({name,pass:!!value});assert.ok(value,name);};
  async function setup(lang,width,token,malformed=false,mutate=null){
   const ctx=await browser.newContext({viewport:{width,height:844}}),p=await ctx.newPage();
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
@@ -47,7 +48,30 @@ export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
   for(const [name,mutate] of [['extra field',v=>({...v,price:999})],['released',v=>({...v,cases:v.cases.map(c=>({...c,production:'released'}))})],['duplicate',v=>({...v,cases:[...v.cases,...v.cases]})],['PII',v=>({...v,cases:v.cases.map(c=>({...c,customer:'SYNTHETIC'}))})]]){
    const {ctx,p}=await setup('fr',390,tokenA,false,mutate);try{await state(p,'unavailable');a4('adversarial/'+name,await p.getByTestId('j09-case').count()===0&&await p.getByTestId('j09-count-0').innerText()==='—');}finally{await ctx.close();}
   }
+  // Explicit UI-only fixture layered on the authorized A2 response; not PG17 rows.
+  const uiFixture=v=>({...v,cases:[
+   {caseId:'11111111-1111-4111-8111-111111111111',version:2,technical:'feasible',bat:'approved'},
+   {caseId:'11111111-2222-4222-8222-222222111111',version:3,technical:'feasible',bat:'awaiting'},
+   {caseId:'22222222-2222-4222-8222-222222222222',version:4,technical:'feasible',bat:'refused'},
+   {caseId:'33333333-3333-4333-8333-333333333333',version:0,technical:'review',bat:'draft'},
+   {caseId:'44444444-4444-4444-8444-444444444444',version:1,technical:'correction',bat:'replaced'}
+  ].map(c=>({...c,production:'not-released',manufacturable:false}))});
+  for(const lang of ['fr','ar'])for(const width of [390,1440]){
+   const {ctx,p,errors}=await setup(lang,width,tokenA,false,uiFixture);
+   try{
+    const k=lang+'-'+width;await state(p,'ready');
+    a4r2(k+'/fixture counts',await p.getByTestId('j09-case').count()===5&&await p.getByTestId('j09-count-0').innerText()==='5'&&await p.getByTestId('j09-count-1').innerText()==='3'&&await p.getByTestId('j09-count-2').innerText()==='1'&&await p.getByTestId('j09-count-3').innerText()==='0');
+    const refs=await p.getByTestId('j09-ref').allTextContents();
+    a4r2(k+'/collision fallback',new Set(refs).size===5&&refs[0]==='11111111-1111-4111-8111-111111111111'&&refs[1]==='11111111-2222-4222-8222-222222111111'&&refs[2]==='22222222…222222');
+    const file='j09-v5-synthetic-multicase-'+k+'.png';await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:join(out,file),fullPage:true,animations:'disabled'});r2Captures.push(file);
+    await p.getByTestId('j09-case').nth(2).focus();await p.keyboard.press('Enter');await p.waitForFunction(()=>document.activeElement?.id==='v5-detail');
+    a4r2(k+'/exact selection and focus',await p.getByTestId('j09-selected').innerText()==='22222222-2222-4222-8222-222222222222');
+    await p.locator('.v5-filter select').selectOption('approved');
+    a4r2(k+'/filter and exact reference',await p.getByTestId('j09-case').count()===1&&await p.getByTestId('j09-selected').innerText()==='11111111-1111-4111-8111-111111111111'&&errors.length===0);
+    a4r2(k+'/no overflow',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   }finally{await ctx.close();}
+  }
   {const {ctx,p}=await setup('fr',390,tokenA);try{await state(p,'ready');revoke(tokenA);await p.getByTestId('j09-refresh').click();await state(p,'unavailable');check('revoked clears previous data',await p.getByTestId('j09-case').count()===0&&await p.getByTestId('j09-selected').count()===0);await capture(p,'revoked');}finally{await ctx.close();}}
-  assert.equal(checks.length,35);assert.equal(captures.length,10);assert.equal(audit.length,50);
- }finally{await browser.close();writeFileSync(join(out,'j09-v5-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks,captures},null,2));console.log('J09_A3_RESULT '+JSON.stringify({passed:checks.filter(x=>x.pass).length,total:checks.length,captures:captures.length}));writeFileSync(join(out,'j09-v5-a4-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks:audit,captures},null,2));console.log('J09_A4_RESULT '+JSON.stringify({passed:audit.filter(x=>x.pass).length,total:audit.length}));}
+  assert.equal(checks.length,35);assert.equal(captures.length,10);assert.equal(audit.length,50);assert.equal(r2.length,20);assert.equal(r2Captures.length,4);
+ }finally{await browser.close();writeFileSync(join(out,'j09-v5-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks,captures},null,2));console.log('J09_A3_RESULT '+JSON.stringify({passed:checks.filter(x=>x.pass).length,total:checks.length,captures:captures.length}));writeFileSync(join(out,'j09-v5-a4-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks:audit,captures},null,2));console.log('J09_A4_RESULT '+JSON.stringify({passed:audit.filter(x=>x.pass).length,total:audit.length}));writeFileSync(join(out,'j09-v5-a4-r2-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic multi-case fixture, not PG17 data',checks:r2,captures:r2Captures},null,2));console.log('J09_A4_R2_RESULT '+JSON.stringify({passed:r2.filter(x=>x.pass).length,total:r2.length,captures:r2Captures.length}));}
 }

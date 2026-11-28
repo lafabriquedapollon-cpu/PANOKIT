@@ -22,3 +22,7 @@
  .v5-lock{margin-bottom:12px;padding:10px}.v5-lock strong{font-size:15px}.v5-lock p{font-size:12px;line-height:1.4}.v5-stats{gap:8px;margin-bottom:12px}.v5-stat{padding:9px 10px}.v5-stat div{font-size:12px}.v5-stat div svg{width:18px;height:18px}.v5-stat strong{font-size:25px;margin-top:5px}.v5-stat small{font-size:11px}.v5-row>.v5-field>small{position:static;width:auto;height:auto;overflow:visible;clip-path:none;font-size:12px}.v5-row{gap:7px}.v5-pill{font-size:12px;gap:4px;padding:5px 6px}.v5-pill svg{width:12px;height:12px}.v5-detailgrid{grid-template-columns:1fr}.v5-detailgrid>.v5-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
 }
 @media(max-width:360px){.v5-row{grid-template-columns:1fr}.v5-row>.v5-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}.v5-heading .v5-button svg{display:none}}
+
+/* Keep the exact identifier in detail, a unique derived reference in queue. */
+.v5-id bdi{font-size:14px;font-weight:800}.v5-row[aria-pressed=true]{border-inline-start:3px solid #a94700}.v5-detail>bdi{font-size:14px}.v5-detailgrid .v5-pill{min-height:30px}.v5-pad+.v5-pad{padding-top:0}.v5-heading h1 em{display:inline-block}
+@media(max-width:760px){.v5-row{padding-block:11px}.v5-id bdi{font-size:14px}.v5-detail{padding:14px}.v5-detailgrid .v5-pill{font-size:13px}.v5-stack{gap:12px}}
