@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feature/j08-d1-bat-lab-20261128]
 permissions:
   contents: read
 jobs:
@@ -22,14 +22,17 @@ jobs:
         with:
           node-version: "24.13.1"
       - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck && pnpm lint && pnpm test
       - name: Build isolated React proof (no committed public route)
         run: |
           set -euo pipefail
           git merge-base --is-ancestor 1c5c23aef31a578408f4e66aebf7c86e79664529 HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e apps/web/src/app/workshop
           test ! -e apps/web/src/app/bat
           mkdir -p apps/web/src/app/bat/react-proof
-          trap 'rm -f apps/web/src/app/bat/react-proof/page.tsx; rmdir apps/web/src/app/bat/react-proof apps/web/src/app/bat' EXIT
+          mkdir -p apps/web/src/app/workshop/react-proof
+          trap 'rm -f apps/web/src/app/bat/react-proof/page.tsx apps/web/src/app/workshop/react-proof/page.tsx; rmdir apps/web/src/app/bat/react-proof apps/web/src/app/bat apps/web/src/app/workshop/react-proof apps/web/src/app/workshop' EXIT
           cat > apps/web/src/app/bat/react-proof/page.tsx <<'TSX'
           import {BatR2Fixture,BatR2ReadOnly,BatR2DecisionLab} from '@/lib/j08/r2/bat-r2';
           import '@/lib/j08/r2/r2.css';
@@ -39,6 +42,16 @@ jobs:
             return typeof p.fixture==='string' ? <BatR2Fixture id={p.fixture} lang={lang}/> : p.active==='1' ? <BatR2DecisionLab lang={lang}/> : <BatR2ReadOnly lang={lang}/>;
           }
           TSX
+          cat > apps/web/src/app/workshop/react-proof/page.tsx <<'TSX'
+          import {WorkshopV5} from '@/lib/j09/workshop-v5';
+          import '@/lib/j09/workshop-v5.css';
+          import '@/lib/j09/workshop-r7.css';
+          export const dynamic='force-dynamic';
+          export default async function Page({searchParams}:{searchParams:Promise<{lang?:string;presentation?:string}>}){
+            const p=await searchParams;return <WorkshopV5 initialLang={p.lang==='ar'?'ar':'fr'} presentation={p.presentation==='r7'?'r7':'r6'}/>;
+          }
+          TSX
+          printf '%s\n' 'b2acc42540af654d7e1c2a7f73d94ff015c86abf5c88f1cb2c2ab03f09ce9049  apps/web/public/visuals/workshop/r7-store.webp' '0d0f98d694acc9f617b04eb2b134b43088c0610e0f66be0f398e97c942de9104  apps/web/public/visuals/workshop/r7-hero.webp' '1f28195a8d0f0ff1851e38a1e692ad46c3a7fd00ca4527940a381b5f4346f117  apps/web/public/visuals/workshop/r7-sign.webp' | sha256sum -c -
           pnpm build
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -95,7 +108,7 @@ jobs:
             npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
             node quote-lab.mjs --disposable-lab
           )
-          (cd "$J08_EVIDENCE"; sha256sum *.png j08-r2-report.json j08-d2a-report.json j08-m4b-report.json j08-m5-report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+          (cd "$J08_EVIDENCE"; sha256sum *.png j08-r2-report.json j08-d2a-report.json j08-m4b-report.json j08-m5-report.json j09-v5-report.json j09-v5-a4-report.json j09-v5-a4-r2-report.json j09-v5-a4-r3-report.json j09-v5-a4-r4-report.json j09-v5-a4-r5-report.json j09-v5-a4-r6-report.json j09-v5-a4-r7-report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
       - name: Upload isolated evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

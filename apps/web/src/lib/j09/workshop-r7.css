@@ -1,0 +1,166 @@
+/* R7: presentation only. The R6 component owns all data, state, access and actions.
+   Artwork extracted byte-for-byte from the human-approved HTML; no synthetic rows. */
+.workshop-v5[data-presentation=r7]{--paper:#fdfcfb;--line:#e6e3e1;--orange:#a94700;line-height:1.4}
+.workshop-v5[data-presentation=r7] .v5-header{min-height:70px;padding:10px 28px}
+.workshop-v5[data-presentation=r7] .v5-logo{font-size:34px;letter-spacing:-2px}
+.workshop-v5[data-presentation=r7] .v5-version{display:block;line-height:1.15}
+.workshop-v5[data-presentation=r7] .v5-shell{grid-template-columns:208px minmax(0,1fr)}
+.workshop-v5[data-presentation=r7] .v5-nav{position:relative;isolation:isolate;padding:48px 6px 350px;overflow:hidden}
+.workshop-v5[data-presentation=r7] .v5-nav:after{content:"";position:absolute;inset-inline-start:0;bottom:0;width:100%;height:350px;background:url('/visuals/workshop/r7-store.webp') center bottom/cover no-repeat;z-index:-1;pointer-events:none}
+.workshop-v5[data-presentation=r7] main{padding:0 22px 28px}
+.workshop-v5[data-presentation=r7] .v5-heading{position:relative;isolation:isolate;min-height:182px;margin:0;overflow:hidden;padding:14px 18px;align-items:center}
+.workshop-v5[data-presentation=r7] .v5-heading:before{content:"";position:absolute;inset-inline-end:0;top:0;width:39%;height:100%;background:url('/visuals/workshop/r7-hero.webp') center/cover no-repeat;mask-image:linear-gradient(to right,transparent,#000 48%);z-index:-1;pointer-events:none}
+.workshop-v5[data-presentation=r7][dir=rtl] .v5-heading:before{mask-image:linear-gradient(to left,transparent,#000 48%)}
+.workshop-v5[data-presentation=r7] .v5-heading>div{max-width:68%}
+.workshop-v5[data-presentation=r7] .v5-heading h1{font-size:clamp(28px,3vw,43px);line-height:1.13;letter-spacing:-1px;margin:9px 0 5px}
+.workshop-v5[data-presentation=r7][dir=rtl] .v5-heading h1{letter-spacing:0}
+.workshop-v5[data-presentation=r7] .v5-heading h1 em{font-size:1em;color:#b34b00;border:0;padding:0;margin:0;vertical-align:baseline}
+.workshop-v5[data-presentation=r7] .v5-heading .v5-subtitle{display:block;font-size:15px;max-width:85%}
+.workshop-v5[data-presentation=r7] .v5-heading>div:after{content:"";display:block;height:4px;border-radius:100%;width:60%;background:#f87908;transform:rotate(-1deg);margin-top:8px}
+.workshop-v5[data-presentation=r7] .v5-heading .v5-button{align-self:flex-end;position:relative;background:white}
+.workshop-v5[data-presentation=r7] .v5-lock{border:1.5px solid #c91f28;background:linear-gradient(110deg,#fff1ef,#ffe7e8);color:#a4161b;padding:12px 18px;justify-content:center;margin-bottom:12px}
+.workshop-v5[data-presentation=r7] .v5-lock strong{font-size:clamp(16px,1.8vw,26px)}
+.workshop-v5[data-presentation=r7] .v5-stat{border-top:1px solid var(--line);position:relative;box-shadow:0 5px 12px #261d1510}
+.workshop-v5[data-presentation=r7] .v5-stat strong{font-weight:900}
+.workshop-v5[data-presentation=r7] .v5-panel{box-shadow:0 5px 12px #261d1510}
+.workshop-v5[data-presentation=r7] .v5-grid{grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);grid-template-areas:"queue notifications" "detail alerts" "about about";gap:12px}
+.workshop-v5[data-presentation=r7] .v5-grid>.v5-stack,.workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{display:contents;position:static}
+.workshop-v5[data-presentation=r7] #v5-queue{grid-area:queue}
+.workshop-v5[data-presentation=r7] #v5-detail{grid-area:detail}
+.workshop-v5[data-presentation=r7] #v5-notifications{grid-area:notifications}
+.workshop-v5[data-presentation=r7] #r7-alerts{grid-area:alerts}
+.workshop-v5[data-presentation=r7] #v5-about{grid-area:about}
+.workshop-v5[data-presentation=r7] .v5-row[aria-pressed=true]{background:#fff0dd}
+.workshop-v5[data-presentation=r7] .v5-pill{border-radius:99px}
+.workshop-v5[data-presentation=r7] .v5-detail{display:grid;grid-template-columns:25% minmax(0,1fr);gap:8px 15px}
+.workshop-v5[data-presentation=r7] .r7-detail-art{grid-column:1;grid-row:1/5;margin:0}
+.workshop-v5[data-presentation=r7] .r7-detail-art>div{aspect-ratio:215/184;background:url('/visuals/workshop/r7-sign.webp') center/contain no-repeat;border-radius:10px}
+.workshop-v5[data-presentation=r7] .r7-detail-art figcaption{font-size:11px;color:#555}
+.workshop-v5[data-presentation=r7] .v5-detail>*:not(.r7-detail-art){grid-column:2;margin:0!important}
+.workshop-v5[data-presentation=r7] .v5-detail-ref{background:white;border:0;padding:0}
+.workshop-v5[data-presentation=r7] .v5-side .v5-detailgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.workshop-v5[data-presentation=r7] .v5-side .v5-detailgrid>.v5-field{grid-template-columns:1fr}
+.r7-detail-lab{display:inline-flex;align-items:center;gap:5px;background:#ffecd7;color:#803600;border-radius:8px;padding:5px 8px;font-size:12px;font-weight:700}
+.r7-alert-body{padding:12px}.r7-alert-lock{display:flex;align-items:center;gap:10px;background:#ffe8e8;border:1px solid #f3c5c7;color:#a4161b;border-radius:10px;padding:10px}.r7-alert-lock svg{flex:none}.r7-alert-lock p{margin:3px 0 0;font-size:12px}.r7-alert-body>p{display:flex;align-items:center;gap:8px;border:1px solid #ddd;border-radius:8px;background:#fafafa;padding:8px;margin:7px 0 0;font-size:13px}.r7-alert-body>p svg{flex:none}
+@media(max-width:1000px){.workshop-v5[data-presentation=r7] .v5-shell{grid-template-columns:172px minmax(0,1fr)}.workshop-v5[data-presentation=r7] .v5-grid{grid-template-columns:1fr;grid-template-areas:"queue" "detail" "notifications" "alerts" "about"}.workshop-v5[data-presentation=r7] .v5-side .v5-detailgrid{grid-template-columns:1fr}}
+@media(max-width:760px){
+ .workshop-v5[data-presentation=r7] .v5-header{padding:7px 10px;gap:6px;min-height:63px}.workshop-v5[data-presentation=r7] .v5-logo{font-size:23px;letter-spacing:-1px}.workshop-v5[data-presentation=r7] .v5-logo:after{width:48px}.workshop-v5[data-presentation=r7] .v5-version{font-size:10px;padding-inline-start:6px}.workshop-v5[data-presentation=r7] .v5-brand{gap:6px}.workshop-v5[data-presentation=r7] .v5-header>.v5-button{padding:6px;font-size:12px}.workshop-v5[data-presentation=r7] .v5-menu{min-width:44px;padding:8px}.workshop-v5[data-presentation=r7] .v5-lab{width:auto;justify-content:flex-start;padding:5px 9px;font-size:12px}
+ .workshop-v5[data-presentation=r7] .v5-shell{display:block}.workshop-v5[data-presentation=r7] .v5-nav{padding:8px}.workshop-v5[data-presentation=r7] .v5-nav:after{display:none}.workshop-v5[data-presentation=r7] main{padding:0 9px 16px}
+ .workshop-v5[data-presentation=r7] .v5-heading{min-height:140px;padding:9px 3px;display:flex;align-items:flex-start;gap:4px}.workshop-v5[data-presentation=r7] .v5-heading:before{width:47%;mask-image:linear-gradient(to right,transparent,#000 50%)}.workshop-v5[data-presentation=r7][dir=rtl] .v5-heading:before{mask-image:linear-gradient(to left,transparent,#000 50%)}.workshop-v5[data-presentation=r7] .v5-heading>div{max-width:66%}.workshop-v5[data-presentation=r7] .v5-heading .v5-kicker{display:flex;font-size:9px;line-height:1.2}.workshop-v5[data-presentation=r7] .v5-heading h1{font-size:23px;margin:4px 0;line-height:1.12}.workshop-v5[data-presentation=r7] .v5-title-default{display:inline}.workshop-v5[data-presentation=r7] .v5-title-mobile{display:none}.workshop-v5[data-presentation=r7] .v5-heading .v5-subtitle{font-size:12px;max-width:100%;line-height:1.25}.workshop-v5[data-presentation=r7] .v5-heading .v5-snapshot{display:block;font-size:11px;line-height:1.2}.workshop-v5[data-presentation=r7] .v5-heading .v5-button{position:absolute;inset-inline-end:3px;bottom:5px;min-height:44px;padding:4px 6px;font-size:11px}
+ .workshop-v5[data-presentation=r7] .v5-lock{padding:8px;justify-content:start;margin-bottom:8px}.workshop-v5[data-presentation=r7] .v5-lock strong{font-size:15px}.workshop-v5[data-presentation=r7] .v5-lock p{font-size:12px}
+ .workshop-v5[data-presentation=r7] .v5-stats{display:grid;gap:6px;margin-bottom:8px}.workshop-v5[data-presentation=r7] .v5-stat{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:2px 6px;padding:7px 8px;min-height:58px}.workshop-v5[data-presentation=r7] .v5-stat div{grid-column:1;grid-row:1;font-size:12px;line-height:1.2;gap:5px}.workshop-v5[data-presentation=r7] .v5-stat strong{grid-column:2;grid-row:1/3;font-size:24px;margin:0}.workshop-v5[data-presentation=r7] .v5-stat small{grid-column:1;grid-row:2;font-size:11px;line-height:1.2}
+ .workshop-v5[data-presentation=r7] .v5-grid{gap:9px}.workshop-v5[data-presentation=r7] .v5-grid aside.v5-side>section{display:block}.workshop-v5[data-presentation=r7] .v5-panelhead{padding:8px 10px}.workshop-v5[data-presentation=r7] .v5-panelhead h2{font-size:15px}.workshop-v5[data-presentation=r7] .v5-tools{padding:6px 8px}.workshop-v5[data-presentation=r7] .v5-views{padding:0 8px 3px}.workshop-v5[data-presentation=r7] .v5-views button{font-size:12px}.workshop-v5[data-presentation=r7] .v5-view-note{padding:4px 8px}.workshop-v5[data-presentation=r7] .v5-openhint{display:none}
+ .workshop-v5[data-presentation=r7] .v5-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:6px;margin:0;border-radius:7px}.workshop-v5[data-presentation=r7] .v5-id{grid-column:1/-1}.workshop-v5[data-presentation=r7] .v5-row .v5-id bdi{font-size:13px}.workshop-v5[data-presentation=r7] .v5-row .v5-pill{font-size:12px;gap:3px;padding:4px 5px;line-height:1.25}.workshop-v5[data-presentation=r7] .v5-row .v5-field small{font-size:12px}.workshop-v5[data-presentation=r7] .v5-list{padding:0 6px 5px}
+ .workshop-v5[data-presentation=r7] .v5-detail{grid-template-columns:29% minmax(0,1fr);padding:10px;gap:8px}.workshop-v5[data-presentation=r7] .v5-side .v5-detailgrid{grid-template-columns:1fr}.workshop-v5[data-presentation=r7] .v5-side .v5-detailgrid>.v5-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.workshop-v5[data-presentation=r7] .v5-detail-actions{padding:8px 10px}.workshop-v5[data-presentation=r7] .v5-mobile-actions{display:none}.r7-detail-lab{font-size:10px}
+}
+@media(max-width:360px){.workshop-v5[data-presentation=r7] .v5-version{display:none}.workshop-v5[data-presentation=r7] .v5-row{grid-template-columns:1fr}.workshop-v5[data-presentation=r7] .v5-heading>div{max-width:69%}}
+
+/* D2: independent column stacks, hero text/art separated, compact readable rows.
+   R6 remains unchanged. Keep real states, full exact ID, all controls and touch targets. */
+.workshop-v5[data-presentation=r7] .v5-grid{grid-template-areas:none;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);align-items:start}
+.workshop-v5[data-presentation=r7] .v5-grid>.v5-stack,.workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start;position:static}
+.workshop-v5[data-presentation=r7] #v5-queue,.workshop-v5[data-presentation=r7] #v5-detail,.workshop-v5[data-presentation=r7] #v5-notifications,.workshop-v5[data-presentation=r7] #r7-alerts,.workshop-v5[data-presentation=r7] #v5-about{grid-area:auto}
+.workshop-v5[data-presentation=r7] .v5-heading{display:block;min-height:156px;padding:15px 18px}
+.workshop-v5[data-presentation=r7] .v5-heading>div{max-width:59%}
+.workshop-v5[data-presentation=r7] .v5-heading:before{width:38%}
+.workshop-v5[data-presentation=r7] .v5-heading .v5-subtitle{max-width:100%}
+.workshop-v5[data-presentation=r7] .v5-heading h1{font-size:clamp(26px,2.5vw,38px)}
+.workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead{gap:6px}
+.workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead .v5-result{margin-inline-start:auto}
+.workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead .v5-button{min-height:44px;font-size:12px;padding:5px 9px}
+.workshop-v5[data-presentation=r7] .v5-detailgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.workshop-v5[data-presentation=r7] .v5-detailgrid>.v5-field{grid-template-columns:minmax(0,1fr)}
+.workshop-v5[data-presentation=r7] .v5-detail-actions{padding:0 16px 12px}
+.workshop-v5[data-presentation=r7] .v5-detail-actions .v5-back{width:auto;min-height:44px}
+@media(max-width:1000px){.workshop-v5[data-presentation=r7] .v5-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+ .workshop-v5[data-presentation=r7] .v5-heading{min-height:122px;padding:8px 3px 9px}
+ .workshop-v5[data-presentation=r7] .v5-heading>div{max-width:59%}
+ .workshop-v5[data-presentation=r7] .v5-heading:before{width:39%}
+ .workshop-v5[data-presentation=r7] .v5-heading h1{font-size:22px}
+ .workshop-v5[data-presentation=r7] .v5-heading .v5-subtitle{font-size:12px}
+ .workshop-v5[data-presentation=r7] .v5-heading .v5-snapshot{font-size:11px;margin-top:3px}
+ .workshop-v5[data-presentation=r7] .v5-heading>div:after{margin-top:5px}
+ .workshop-v5[data-presentation=r7] .v5-grid>.v5-stack,.workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{display:grid;gap:8px}
+ .workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead{padding:4px 8px}
+ .workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead .v5-button{padding-inline:6px;font-size:12px;gap:4px}
+ .workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead .v5-button svg{width:15px}
+ .workshop-v5[data-presentation=r7] .v5-detailgrid{grid-template-columns:minmax(0,1fr);gap:6px}
+ .workshop-v5[data-presentation=r7] .v5-detailgrid>.v5-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
+ .workshop-v5[data-presentation=r7] .v5-detail-actions{padding:0 10px 8px}
+ .workshop-v5[data-presentation=r7] .v5-detailgrid .v5-pill{min-height:25px;padding:4px 6px}
+ .workshop-v5[data-presentation=r7] .v5-pad{padding:10px;font-size:13px}
+ .workshop-v5[data-presentation=r7] .r7-alert-body{padding:8px}
+ .workshop-v5[data-presentation=r7] .r7-alert-body>p{padding:6px;margin-top:5px}
+ .workshop-v5[data-presentation=r7] .v5-row{min-height:44px;gap:4px;padding:5px 6px}
+}
+@media(min-width:390px) and (max-width:760px){
+ .workshop-v5[data-presentation=r7] .v5-tablehead,.workshop-v5[data-presentation=r7] .v5-row{display:grid;grid-template-columns:minmax(0,1.12fr) repeat(3,minmax(0,1fr));gap:4px}
+ .workshop-v5[data-presentation=r7] .v5-tablehead{font-size:10px;padding:6px 4px;line-height:1.15}
+ .workshop-v5[data-presentation=r7] .v5-id{grid-column:auto;display:grid;gap:2px;justify-content:initial;overflow-wrap:anywhere}
+ .workshop-v5[data-presentation=r7] .v5-id bdi{font-size:12px;line-height:1.2}
+ .workshop-v5[data-presentation=r7] .v5-id small{font-size:10px;white-space:normal}
+ .workshop-v5[data-presentation=r7] .v5-id small bdi{font-size:10px}
+ .workshop-v5[data-presentation=r7] .v5-row>.v5-field>small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .workshop-v5[data-presentation=r7] .v5-row .v5-pill{font-size:12px;line-height:1.15;gap:3px;padding:4px 5px;max-width:100%}
+}
+@media(max-width:389px){.workshop-v5[data-presentation=r7] .v5-heading>div{max-width:59%}.workshop-v5[data-presentation=r7] .v5-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* D2-R1: reset the R5 named grid-area inherited by the left stack.
+   Explicit logical columns prevent implicit tracks/overlap in LTR and RTL. */
+.workshop-v5[data-presentation=r7] .v5-grid>.v5-stack{grid-area:auto}
+.workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{grid-area:auto}
+@media(min-width:1001px){
+ .workshop-v5[data-presentation=r7] .v5-grid>.v5-stack{grid-row:1;grid-column:1}
+ .workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{grid-row:1;grid-column:2}
+ .workshop-v5[data-presentation=r7] .v5-heading{min-height:146px;padding-block:10px}
+ .workshop-v5[data-presentation=r7] .v5-row{min-height:52px;padding-block:5px}
+ .workshop-v5[data-presentation=r7] .v5-list{padding-bottom:6px}
+ .workshop-v5[data-presentation=r7] .v5-detail{padding:12px;gap:6px 12px}
+ .workshop-v5[data-presentation=r7] .v5-detail-ref{gap:3px}
+ .workshop-v5[data-presentation=r7] .v5-detailgrid{gap:6px}
+ .workshop-v5[data-presentation=r7] .v5-detail-actions{padding-bottom:10px}
+}
+
+/* D2-R2: preserve whole status words at compact widths without reducing text size.
+   Allow wrapping between words, never within them; retain icons and complete labels. */
+.workshop-v5[data-presentation=r7] .r7-status-text{overflow-wrap:normal;word-break:normal;hyphens:none;min-width:0}
+@media(min-width:390px) and (max-width:760px){
+ .workshop-v5[data-presentation=r7] .v5-tablehead,.workshop-v5[data-presentation=r7] .v5-row{grid-template-columns:minmax(0,1fr) minmax(0,1.04fr) minmax(0,1.08fr) minmax(0,1.02fr);gap:3px}
+ .workshop-v5[data-presentation=r7] .v5-row .v5-pill{gap:2px;padding:4px 2px;font-size:12px}
+ .workshop-v5[data-presentation=r7] .v5-row .v5-pill svg{width:12px;height:12px}
+}
+
+/* D3: contextual detail in the secondary desktop stack.
+   One DOM instance, identical sequential reading order on smaller screens. */
+@media(min-width:1001px){
+ .workshop-v5[data-presentation=r7] .v5-grid{grid-template-columns:minmax(0,1.95fr) minmax(0,1fr)}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail{grid-template-columns:25% minmax(0,1fr);gap:7px 10px;padding:12px}
+ .workshop-v5[data-presentation=r7] #v5-detail .r7-detail-art{grid-column:1;grid-row:1;align-self:start}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail-ref{grid-column:2;grid-row:1;align-content:start}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-exact,
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid,
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail>p:not(.v5-exact){grid-column:1/-1}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid{grid-template-columns:minmax(0,1fr);gap:6px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid>.v5-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid .v5-pill{justify-self:start;min-height:27px;padding-block:4px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail-ref strong{font-size:16px;line-height:1.25}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-panelhead{gap:6px;padding-inline:12px}
+}
+
+/* D3-R1: reduce redundant vertical padding in the contextual desktop rail.
+   Keep all text, status icons, exact identifiers and 44px actions. */
+@media(min-width:1001px){
+ .workshop-v5[data-presentation=r7] .v5-grid{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+ .workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{gap:8px}
+ .workshop-v5[data-presentation=r7] .v5-side .v5-panelhead{padding:7px 12px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail{padding:9px 12px;gap:4px 10px}
+ .workshop-v5[data-presentation=r7] #v5-detail .r7-detail-art{max-width:78px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail-ref{gap:2px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid{gap:3px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail-actions{padding:0 12px 8px}
+ .workshop-v5[data-presentation=r7] .v5-side .v5-pad{padding:8px 12px;font-size:13px;line-height:1.4}
+ .workshop-v5[data-presentation=r7] .r7-alert-body{padding:8px}
+ .workshop-v5[data-presentation=r7] .r7-alert-lock{padding:7px;gap:8px}
+ .workshop-v5[data-presentation=r7] .r7-alert-body>p{padding:5px 8px;margin-top:5px}
+}
