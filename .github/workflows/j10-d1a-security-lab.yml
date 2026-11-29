@@ -42,6 +42,7 @@ jobs:
           test "$(id -u)" -ne 0
           export J10_J04_GATE="$GITHUB_WORKSPACE/apps/api/dist/j04/pricing-admin-identity-gate.js"
           export J10_J04_READER="$GITHUB_WORKSPACE/apps/api/dist/j04/pricing-admin-access-reader.js"
+          export J10_HTTP="$GITHUB_WORKSPACE/apps/api/dist/j10/commercial-projection-lab.js"
           export J10_GATE="$GITHUB_WORKSPACE/apps/api/dist/j10/commercial-security-lab.js"
           mkdir -m 700 "$RUNNER_TEMP/j10-pg"
           cp apps/api/security/j10/* "$RUNNER_TEMP/j10-pg/"

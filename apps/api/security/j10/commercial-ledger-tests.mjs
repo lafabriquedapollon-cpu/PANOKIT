@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {qualifyHttp} from './commercial-http-tests.mjs';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
@@ -35,4 +36,5 @@ export async function qualifyLedger({admin,connect,close,creds,tokens,hash,user,
  await test('B13 reject stale snapshot isolation; audit reconciliation and no fabrication',async()=>{await w.query('begin isolation level repeatable read');try{await denied(()=>pay(oid2,randomUUID(),1))}finally{await w.query('rollback')}assert.equal(await count('commercial_audit'),(await count('commercial_orders'))+(await count('simulated_payments')));assert.equal(await scalar(admin,"select count(*)::int from j10_private.simulated_payments where kind<>'SIMULATED'"),0);await denied(()=>admin.query('update j10_private.simulated_payments set amount_minor=1'));assert.equal((await read(oid2)).rows[0].manufacturable,false);});
  assert.equal(passed,13);console.log('J10_D1B_RESULT '+JSON.stringify({passed,total:13}));
  for(const c of [w,w2,reader,outsider])await close(c);
+ await qualifyHttp({admin,connect,close,creds,tokens,hash,user,scalar,password});
 }
