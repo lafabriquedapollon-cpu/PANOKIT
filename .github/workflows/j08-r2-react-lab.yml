@@ -1,5 +1,7 @@
 name: J08 R2 React read-only LAB (no deploy)
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main, feature/j08-d1-bat-lab-20261128]
 permissions:
