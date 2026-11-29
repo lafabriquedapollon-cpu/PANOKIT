@@ -15,7 +15,7 @@ export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
  const a4r4=(name,value)=>{r4.push({name,pass:!!value});assert.ok(value,name);};
  const a4r5=(name,value)=>{r5.push({name,pass:!!value});assert.ok(value,name);};
  const a4r6=(name,value)=>{r6.push({name,pass:!!value});assert.ok(value,name);};
- async function setup(lang,width,token,malformed=false,mutate=null){
+ async function setup(lang,width,token,malformed=false,mutate=null,presentation="r6"){
   const ctx=await browser.newContext({viewport:{width,height:844}}),p=await ctx.newPage();
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.route(origin+'/workshop/queue',async route=>{
@@ -23,7 +23,7 @@ export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
    const r=await post(token);
    await route.fulfill({status:r.status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'},body:JSON.stringify(malformed?{...r.value,manufacturable:true}:mutate?mutate(r.value):r.value)});
   });
-  await p.goto(origin+'/workshop/react-proof?lang='+lang,{waitUntil:'domcontentloaded'});
+  await p.goto(origin+'/workshop/react-proof?lang='+lang+'&presentation='+presentation,{waitUntil:'domcontentloaded'});
   return {ctx,p,errors};
  }
  const state=(p,s)=>p.locator('[data-testid=j09-v5][data-state="'+s+'"]').waitFor();
@@ -149,6 +149,26 @@ export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
     a4r5(k+'/exact return and no overflow',await p.getByTestId('j09-case').nth(2).evaluate(el=>document.activeElement===el)&&await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)&&errors.length===0);
    }finally{await ctx.close();}
   }
+  // R7 is the same data-owning React component, with independently selected presentation.
+  const r7Checks=[],r7Captures=[];
+  for(const lang of ['fr','ar'])for(const width of [390,1440]){
+   const {ctx,p,errors}=await setup(lang,width,tokenA,false,longFixture,'r7');
+   try{
+    const k=lang+'-'+width;await state(p,'ready');
+    const verify=(name,value)=>{r7Checks.push({name:k+'/'+name,pass:!!value});assert.ok(value,k+'/'+name);};
+    verify('presentation and projection',await p.locator('[data-presentation=r7]').count()===1&&await p.getByTestId('j09-count-0').innerText()==='12'&&await p.getByTestId('j09-count-3').innerText()==='0'&&await p.getByTestId('j09-case').count()===5);
+    verify('artwork and persistent lock',await p.locator('#v5-controls').isVisible()&&await p.locator('.v5-lab').isVisible()&&await p.locator('.r7-detail-art').isVisible()&&await p.locator('#r7-alerts').isVisible()&&await p.locator('.v5-heading').evaluate(e=>getComputedStyle(e,':before').backgroundImage.includes('r7-hero.webp')));
+    verify('stack, direction, width and targets',await p.locator('#v5-queue').isVisible()&&await p.locator('#v5-detail').isVisible()&&await p.evaluate(l=>document.documentElement.lang===l&&document.documentElement.dir===(l==='ar'?'rtl':'ltr')&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.workshop-v5 button,.workshop-v5 select,.workshop-v5 nav a')].filter(e=>e.getBoundingClientRect().width>0).every(e=>e.getBoundingClientRect().height>=44),lang));
+    const file='j09-v5-r7-'+k+'.png';await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:join(out,file),fullPage:true,animations:'disabled'});r7Captures.push(file);
+    await p.getByTestId('j09-case').nth(2).click();await p.waitForFunction(()=>document.activeElement?.id==='v5-detail');
+    verify('exact selection',await p.getByTestId('j09-selected').innerText()==='00000003-1111-4111-8111-000000000003');
+    await p.getByTestId('j09-back').click();await p.waitForFunction(()=>document.activeElement?.getAttribute('data-testid')==='j09-case');
+    verify('exact return',await p.getByTestId('j09-case').nth(2).evaluate(el=>document.activeElement===el));
+    await p.getByTestId('j09-search').fill('00000012-1111-4111-8111-000000000012');
+    verify('search and no client storage',await p.getByTestId('j09-case').count()===1&&await p.getByTestId('j09-selected').innerText()==='00000012-1111-4111-8111-000000000012'&&await p.evaluate(()=>localStorage.length===0&&sessionStorage.length===0)&&errors.length===0);
+   }finally{await ctx.close();writeFileSync(join(out,'j09-v5-a4-r7-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic 12-case fixture, shared R6 engine',checks:r7Checks,captures:r7Captures},null,2));}
+  }
+  assert.equal(r7Checks.length,24);assert.equal(r7Captures.length,4);console.log('J09_A4_R7_RESULT '+JSON.stringify({passed:r7Checks.filter(x=>x.pass).length,total:r7Checks.length}));
   {const {ctx,p}=await setup('fr',390,tokenA);try{await state(p,'ready');const exact=await p.getByTestId('j09-selected').textContent();await p.getByTestId('j09-search').fill(exact);revoke(tokenA);await p.getByTestId('j09-refresh').click();await state(p,'unavailable');check('revoked clears previous data',await p.getByTestId('j09-case').count()===0&&await p.getByTestId('j09-selected').count()===0);a4r5('revocation clears search and filters',await p.getByTestId('j09-search').inputValue()===''&&await p.locator('.v5-filter select').inputValue()==='all'&&await p.getByTestId('j09-view-all').getAttribute('aria-pressed')==='true');await capture(p,'revoked');}finally{await ctx.close();}}
   assert.equal(checks.length,35);assert.equal(captures.length,10);assert.equal(audit.length,50);assert.equal(r2.length,20);assert.equal(r2Captures.length,4);assert.equal(r3.length,36);assert.equal(r3Captures.length,4);assert.equal(r4.length,24);assert.equal(r4Captures.length,4);assert.equal(r5.length,21);assert.equal(r5Captures.length,6);assert.equal(r6.length,12);assert.equal(r6Captures.length,4);
  }finally{await browser.close();writeFileSync(join(out,'j09-v5-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks,captures},null,2));console.log('J09_A3_RESULT '+JSON.stringify({passed:checks.filter(x=>x.pass).length,total:checks.length,captures:captures.length}));writeFileSync(join(out,'j09-v5-a4-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks:audit,captures},null,2));console.log('J09_A4_RESULT '+JSON.stringify({passed:audit.filter(x=>x.pass).length,total:audit.length}));writeFileSync(join(out,'j09-v5-a4-r2-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic multi-case fixture, not PG17 data',checks:r2,captures:r2Captures},null,2));console.log('J09_A4_R2_RESULT '+JSON.stringify({passed:r2.filter(x=>x.pass).length,total:r2.length,captures:r2Captures.length}));writeFileSync(join(out,'j09-v5-a4-r3-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic 12-case fixture, not PG17 population',checks:r3,captures:r3Captures},null,2));console.log('J09_A4_R3_RESULT '+JSON.stringify({passed:r3.filter(x=>x.pass).length,total:r3.length,captures:r3Captures.length}));writeFileSync(join(out,'j09-v5-a4-r4-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic mobile fixture, not PG17 population',checks:r4,captures:r4Captures},null,2));console.log('J09_A4_R4_RESULT '+JSON.stringify({passed:r4.filter(x=>x.pass).length,total:r4.length,captures:r4Captures.length}));writeFileSync(join(out,'j09-v5-a4-r5-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic 12-case fixture and actual revoked A2 session',checks:r5,captures:r5Captures},null,2));console.log('J09_A4_R5_RESULT '+JSON.stringify({passed:r5.filter(x=>x.pass).length,total:r5.length,captures:r5Captures.length}));writeFileSync(join(out,'j09-v5-a4-r6-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,source:'UI-only synthetic 12-case fixture, first viewport FR/AR',checks:r6,captures:r6Captures},null,2));console.log('J09_A4_R6_RESULT '+JSON.stringify({passed:r6.filter(x=>x.pass).length,total:r6.length,captures:r6Captures.length}));}
