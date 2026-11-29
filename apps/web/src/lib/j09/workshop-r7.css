@@ -105,3 +105,19 @@
  .workshop-v5[data-presentation=r7] .v5-row .v5-pill{font-size:12px;line-height:1.15;gap:3px;padding:4px 5px;max-width:100%}
 }
 @media(max-width:389px){.workshop-v5[data-presentation=r7] .v5-heading>div{max-width:59%}.workshop-v5[data-presentation=r7] .v5-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* D2-R1: reset the R5 named grid-area inherited by the left stack.
+   Explicit logical columns prevent implicit tracks/overlap in LTR and RTL. */
+.workshop-v5[data-presentation=r7] .v5-grid>.v5-stack{grid-area:auto}
+.workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{grid-area:auto}
+@media(min-width:1001px){
+ .workshop-v5[data-presentation=r7] .v5-grid>.v5-stack{grid-row:1;grid-column:1}
+ .workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{grid-row:1;grid-column:2}
+ .workshop-v5[data-presentation=r7] .v5-heading{min-height:146px;padding-block:10px}
+ .workshop-v5[data-presentation=r7] .v5-row{min-height:52px;padding-block:5px}
+ .workshop-v5[data-presentation=r7] .v5-list{padding-bottom:6px}
+ .workshop-v5[data-presentation=r7] .v5-detail{padding:12px;gap:6px 12px}
+ .workshop-v5[data-presentation=r7] .v5-detail-ref{gap:3px}
+ .workshop-v5[data-presentation=r7] .v5-detailgrid{gap:6px}
+ .workshop-v5[data-presentation=r7] .v5-detail-actions{padding-bottom:10px}
+}
