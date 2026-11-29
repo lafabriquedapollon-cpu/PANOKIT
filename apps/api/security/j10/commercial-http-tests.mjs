@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {qualifyAdmBroker} from './adm-lab-broker-tests.mjs';
 import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -46,5 +47,6 @@ export async function qualifyHttp({admin,connect,close,creds,tokens,hash,user,sc
   await test('C13 no mutation or fabrication routes; readonly database privileges',async()=>{for(const path of ['/lab/commercial/orders','/lab/commercial/payments','/lab/commercial/fabricate'])await status(path,404,{method:'POST'});const c=await connect('j10_probe',creds.j10_probe);try{for(const sql of ['select * from j10_private.invoice_fixture','select * from j10_private.export_audit','delete from j10_private.export_audit','truncate j10_private.export_audit'])await assert.rejects(()=>c.query(sql),e=>e.code==='42501')}finally{await close(c)}await assert.rejects(()=>admin.query('delete from j10_private.export_audit'),e=>e.code==='42501');assert.equal(await count('commercial_orders'),3);assert.equal(await count('commercial_audit'),8)});
   await test('C14 DB failure and positive LAB guard, no sensitive detail',async()=>{broken=await startCommercialHttpLab(async()=>{throw Error('postgres://private-secret')});await status(summary,503,{base:broken.baseUrl});delete process.env.J10_DISPOSABLE_PG17;try{await status(summary,403);await assert.rejects(()=>startCommercialHttpLab(async()=>assert.fail('DB contacted')))}finally{process.env.J10_DISPOSABLE_PG17='YES'}});
   assert.equal(passed,14);console.log('J10_D1C_RESULT '+JSON.stringify({passed,total:14}));
+  await qualifyAdmBroker({svc,broken,admin,tokens,user,summary,orders,detail});
  }finally{if(broken)await broken.close();if(svc)await svc.close();console.log('J10_D1C_HTTP_CLEANUP PASS')}
 }
