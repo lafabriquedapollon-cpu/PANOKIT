@@ -147,3 +147,20 @@
  .workshop-v5[data-presentation=r7] #v5-detail .v5-detail-ref strong{font-size:16px;line-height:1.25}
  .workshop-v5[data-presentation=r7] #v5-detail .v5-panelhead{gap:6px;padding-inline:12px}
 }
+
+/* D3-R1: reduce redundant vertical padding in the contextual desktop rail.
+   Keep all text, status icons, exact identifiers and 44px actions. */
+@media(min-width:1001px){
+ .workshop-v5[data-presentation=r7] .v5-grid{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+ .workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{gap:8px}
+ .workshop-v5[data-presentation=r7] .v5-side .v5-panelhead{padding:7px 12px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail{padding:9px 12px;gap:4px 10px}
+ .workshop-v5[data-presentation=r7] #v5-detail .r7-detail-art{max-width:78px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail-ref{gap:2px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid{gap:3px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail-actions{padding:0 12px 8px}
+ .workshop-v5[data-presentation=r7] .v5-side .v5-pad{padding:8px 12px;font-size:13px;line-height:1.4}
+ .workshop-v5[data-presentation=r7] .r7-alert-body{padding:8px}
+ .workshop-v5[data-presentation=r7] .r7-alert-lock{padding:7px;gap:8px}
+ .workshop-v5[data-presentation=r7] .r7-alert-body>p{padding:5px 8px;margin-top:5px}
+}
