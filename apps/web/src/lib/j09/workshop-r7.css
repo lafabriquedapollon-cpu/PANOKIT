@@ -121,3 +121,12 @@
  .workshop-v5[data-presentation=r7] .v5-detailgrid{gap:6px}
  .workshop-v5[data-presentation=r7] .v5-detail-actions{padding-bottom:10px}
 }
+
+/* D2-R2: preserve whole status words at compact widths without reducing text size.
+   Allow wrapping between words, never within them; retain icons and complete labels. */
+.workshop-v5[data-presentation=r7] .r7-status-text{overflow-wrap:normal;word-break:normal;hyphens:none;min-width:0}
+@media(min-width:390px) and (max-width:760px){
+ .workshop-v5[data-presentation=r7] .v5-tablehead,.workshop-v5[data-presentation=r7] .v5-row{grid-template-columns:minmax(0,1fr) minmax(0,1.04fr) minmax(0,1.08fr) minmax(0,1.02fr);gap:3px}
+ .workshop-v5[data-presentation=r7] .v5-row .v5-pill{gap:2px;padding:4px 2px;font-size:12px}
+ .workshop-v5[data-presentation=r7] .v5-row .v5-pill svg{width:12px;height:12px}
+}

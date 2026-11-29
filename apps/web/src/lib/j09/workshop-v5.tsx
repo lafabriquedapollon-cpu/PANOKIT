@@ -44,8 +44,8 @@ export function WorkshopV5({initialLang="fr",presentation="r6"}:{initialLang?:La
  const returnQueue=()=>{setActiveNav("v5-queue");requestAnimationFrame(()=>{(current?document.getElementById("j09-row-"+current.caseId):document.getElementById("v5-queue"))?.focus();});};
  const mobileView=["v5-detail","v5-notifications","v5-about"].includes(activeNav)?activeNav:"v5-queue";
  const views=[["all",t.all,rows.length],["technical",t.technicalQueue,rows.filter(c=>workView(c)==="technical").length],["bat",t.batQueue,rows.filter(c=>workView(c)==="bat").length],["approved",t.approvedQueue,rows.filter(c=>workView(c)==="approved").length]] as const;
- const pill=(s:Technical|Bat)=>{const kind=tone(s),Icon=kind==="good"?Check:kind==="bad"?AlertCircle:Clock;return <span className={"v5-pill "+kind}><Icon size={14} aria-hidden="true"/>{t.statuses[s]}</span>;};
- const production=<span className="v5-pill bad"><Ban size={14} aria-hidden="true"/>{t.notReleased}</span>;
+ const pill=(s:Technical|Bat)=>{const kind=tone(s),Icon=kind==="good"?Check:kind==="bad"?AlertCircle:Clock;return <span className={"v5-pill "+kind}><Icon size={14} aria-hidden="true"/>{r7?<span className="r7-status-text">{t.statuses[s]}</span>:t.statuses[s]}</span>;};
+ const production=<span className="v5-pill bad"><Ban size={14} aria-hidden="true"/>{r7?<span className="r7-status-text">{t.notReleased}</span>:t.notReleased}</span>;
  const nav=[["v5-top",t.home,LayoutDashboard],["v5-queue",t.queue,Layers],["v5-detail",t.detail,FileCheck2],["v5-controls",t.controls,ShieldAlert],["v5-notifications",t.notifications,Bell],["v5-about",t.about,Info]] as const;
  const stats=[[t.total,count(rows.length),"",Layers],[t.technical,count(rows.filter(c=>c.technical==="feasible").length),t.feasible,ClipboardCheck],[t.bat,count(rows.filter(c=>c.bat==="approved").length),t.approved,FileCheck2],[t.production,count(0),t.released,Factory]] as const;
  const details=(c:Case)=><><span className="v5-field"><small>{t.technical}</small>{pill(c.technical)}</span><span className="v5-field"><small>{t.bat}</small>{pill(c.bat)}</span><span className="v5-field"><small>{t.production}</small>{production}</span></>;
