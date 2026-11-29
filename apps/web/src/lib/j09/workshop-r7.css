@@ -130,3 +130,20 @@
  .workshop-v5[data-presentation=r7] .v5-row .v5-pill{gap:2px;padding:4px 2px;font-size:12px}
  .workshop-v5[data-presentation=r7] .v5-row .v5-pill svg{width:12px;height:12px}
 }
+
+/* D3: contextual detail in the secondary desktop stack.
+   One DOM instance, identical sequential reading order on smaller screens. */
+@media(min-width:1001px){
+ .workshop-v5[data-presentation=r7] .v5-grid{grid-template-columns:minmax(0,1.95fr) minmax(0,1fr)}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail{grid-template-columns:25% minmax(0,1fr);gap:7px 10px;padding:12px}
+ .workshop-v5[data-presentation=r7] #v5-detail .r7-detail-art{grid-column:1;grid-row:1;align-self:start}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail-ref{grid-column:2;grid-row:1;align-content:start}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-exact,
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid,
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail>p:not(.v5-exact){grid-column:1/-1}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid{grid-template-columns:minmax(0,1fr);gap:6px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid>.v5-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detailgrid .v5-pill{justify-self:start;min-height:27px;padding-block:4px}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-detail-ref strong{font-size:16px;line-height:1.25}
+ .workshop-v5[data-presentation=r7] #v5-detail .v5-panelhead{gap:6px;padding-inline:12px}
+}
