@@ -54,3 +54,54 @@
  .workshop-v5[data-presentation=r7] .v5-detail{grid-template-columns:29% minmax(0,1fr);padding:10px;gap:8px}.workshop-v5[data-presentation=r7] .v5-side .v5-detailgrid{grid-template-columns:1fr}.workshop-v5[data-presentation=r7] .v5-side .v5-detailgrid>.v5-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.workshop-v5[data-presentation=r7] .v5-detail-actions{padding:8px 10px}.workshop-v5[data-presentation=r7] .v5-mobile-actions{display:none}.r7-detail-lab{font-size:10px}
 }
 @media(max-width:360px){.workshop-v5[data-presentation=r7] .v5-version{display:none}.workshop-v5[data-presentation=r7] .v5-row{grid-template-columns:1fr}.workshop-v5[data-presentation=r7] .v5-heading>div{max-width:69%}}
+
+/* D2: independent column stacks, hero text/art separated, compact readable rows.
+   R6 remains unchanged. Keep real states, full exact ID, all controls and touch targets. */
+.workshop-v5[data-presentation=r7] .v5-grid{grid-template-areas:none;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);align-items:start}
+.workshop-v5[data-presentation=r7] .v5-grid>.v5-stack,.workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start;position:static}
+.workshop-v5[data-presentation=r7] #v5-queue,.workshop-v5[data-presentation=r7] #v5-detail,.workshop-v5[data-presentation=r7] #v5-notifications,.workshop-v5[data-presentation=r7] #r7-alerts,.workshop-v5[data-presentation=r7] #v5-about{grid-area:auto}
+.workshop-v5[data-presentation=r7] .v5-heading{display:block;min-height:156px;padding:15px 18px}
+.workshop-v5[data-presentation=r7] .v5-heading>div{max-width:59%}
+.workshop-v5[data-presentation=r7] .v5-heading:before{width:38%}
+.workshop-v5[data-presentation=r7] .v5-heading .v5-subtitle{max-width:100%}
+.workshop-v5[data-presentation=r7] .v5-heading h1{font-size:clamp(26px,2.5vw,38px)}
+.workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead{gap:6px}
+.workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead .v5-result{margin-inline-start:auto}
+.workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead .v5-button{min-height:44px;font-size:12px;padding:5px 9px}
+.workshop-v5[data-presentation=r7] .v5-detailgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.workshop-v5[data-presentation=r7] .v5-detailgrid>.v5-field{grid-template-columns:minmax(0,1fr)}
+.workshop-v5[data-presentation=r7] .v5-detail-actions{padding:0 16px 12px}
+.workshop-v5[data-presentation=r7] .v5-detail-actions .v5-back{width:auto;min-height:44px}
+@media(max-width:1000px){.workshop-v5[data-presentation=r7] .v5-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+ .workshop-v5[data-presentation=r7] .v5-heading{min-height:122px;padding:8px 3px 9px}
+ .workshop-v5[data-presentation=r7] .v5-heading>div{max-width:59%}
+ .workshop-v5[data-presentation=r7] .v5-heading:before{width:39%}
+ .workshop-v5[data-presentation=r7] .v5-heading h1{font-size:22px}
+ .workshop-v5[data-presentation=r7] .v5-heading .v5-subtitle{font-size:12px}
+ .workshop-v5[data-presentation=r7] .v5-heading .v5-snapshot{font-size:11px;margin-top:3px}
+ .workshop-v5[data-presentation=r7] .v5-heading>div:after{margin-top:5px}
+ .workshop-v5[data-presentation=r7] .v5-grid>.v5-stack,.workshop-v5[data-presentation=r7] .v5-grid aside.v5-side{display:grid;gap:8px}
+ .workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead{padding:4px 8px}
+ .workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead .v5-button{padding-inline:6px;font-size:12px;gap:4px}
+ .workshop-v5[data-presentation=r7] #v5-queue .v5-panelhead .v5-button svg{width:15px}
+ .workshop-v5[data-presentation=r7] .v5-detailgrid{grid-template-columns:minmax(0,1fr);gap:6px}
+ .workshop-v5[data-presentation=r7] .v5-detailgrid>.v5-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
+ .workshop-v5[data-presentation=r7] .v5-detail-actions{padding:0 10px 8px}
+ .workshop-v5[data-presentation=r7] .v5-detailgrid .v5-pill{min-height:25px;padding:4px 6px}
+ .workshop-v5[data-presentation=r7] .v5-pad{padding:10px;font-size:13px}
+ .workshop-v5[data-presentation=r7] .r7-alert-body{padding:8px}
+ .workshop-v5[data-presentation=r7] .r7-alert-body>p{padding:6px;margin-top:5px}
+ .workshop-v5[data-presentation=r7] .v5-row{min-height:44px;gap:4px;padding:5px 6px}
+}
+@media(min-width:390px) and (max-width:760px){
+ .workshop-v5[data-presentation=r7] .v5-tablehead,.workshop-v5[data-presentation=r7] .v5-row{display:grid;grid-template-columns:minmax(0,1.12fr) repeat(3,minmax(0,1fr));gap:4px}
+ .workshop-v5[data-presentation=r7] .v5-tablehead{font-size:10px;padding:6px 4px;line-height:1.15}
+ .workshop-v5[data-presentation=r7] .v5-id{grid-column:auto;display:grid;gap:2px;justify-content:initial;overflow-wrap:anywhere}
+ .workshop-v5[data-presentation=r7] .v5-id bdi{font-size:12px;line-height:1.2}
+ .workshop-v5[data-presentation=r7] .v5-id small{font-size:10px;white-space:normal}
+ .workshop-v5[data-presentation=r7] .v5-id small bdi{font-size:10px}
+ .workshop-v5[data-presentation=r7] .v5-row>.v5-field>small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .workshop-v5[data-presentation=r7] .v5-row .v5-pill{font-size:12px;line-height:1.15;gap:3px;padding:4px 5px;max-width:100%}
+}
+@media(max-width:389px){.workshop-v5[data-presentation=r7] .v5-heading>div{max-width:59%}.workshop-v5[data-presentation=r7] .v5-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
