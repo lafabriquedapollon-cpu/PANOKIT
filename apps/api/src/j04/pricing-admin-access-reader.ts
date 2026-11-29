@@ -24,10 +24,13 @@ export const J04_CURRENT_ACCESS_SQL = [
   "    (u.banned_until IS NULL OR u.banned_until <= NOW())) AS user_active,",
   "  (s.not_after IS NULL OR s.not_after > NOW()) AS session_active,",
   "  s.aal::text AS session_aal,",
+  "  EXISTS (SELECT 1 FROM auth.mfa_factors f",
+  "    WHERE f.id = s.factor_id AND f.user_id = u.id",
+  "      AND f.factor_type::text = 'totp' AND f.status::text = 'verified') AS session_totp_verified,",
   "  (acl.user_id IS NOT NULL AND acl.revoked_at IS NULL",
   "    AND acl.can_view IS TRUE) AS can_view,",
   "  (acl.user_id IS NOT NULL AND acl.revoked_at IS NULL",
-  "    AND acl.can_edit IS TRUE) AS can_edit",
+  "    AND acl.can_view IS TRUE AND acl.can_edit IS TRUE) AS can_edit",
   "FROM auth.users u",
   "JOIN auth.sessions s ON s.user_id = u.id",
   "LEFT JOIN panokit_private.pricing_admin_acl acl ON acl.user_id = u.id",
@@ -51,6 +54,8 @@ export class PostgresPricingAccessReader implements CurrentAccessReader {
       typeof row.session_active !== "boolean" ||
       typeof row.can_view !== "boolean" ||
       typeof row.can_edit !== "boolean" ||
+      typeof row.session_totp_verified !== "boolean" ||
+      (row.can_edit === true && row.can_view !== true) ||
       !["aal1","aal2"].includes(String(row.session_aal))) {
       throw Error("invalid-access-row");
     }
@@ -62,6 +67,7 @@ export class PostgresPricingAccessReader implements CurrentAccessReader {
       userActive: row.user_active,
       sessionActive: row.session_active,
       sessionAal: String(row.session_aal),
+      sessionTotpVerified: row.session_totp_verified,
       permissions,
     };
   }

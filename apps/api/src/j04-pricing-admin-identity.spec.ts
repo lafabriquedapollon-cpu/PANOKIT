@@ -24,6 +24,7 @@ type Fixture = {
   throwVerification?: boolean;
   throwAccess?: boolean;
   sessionAal?: string;
+  sessionTotpVerified?: boolean;
 };
 function fixture(f: Fixture = {}) {
   let verifyCalls = 0, accessCalls = 0;
@@ -45,6 +46,7 @@ function fixture(f: Fixture = {}) {
         userId: uid, sessionId: sid, userActive: f.userActive ?? true,
         sessionActive: f.sessionActive ?? true,
         sessionAal: f.sessionAal ?? "aal2",
+        sessionTotpVerified: f.sessionTotpVerified ?? true,
         permissions: f.permissions ?? ["pricing:view", "pricing:edit"],
       };
     },
@@ -74,7 +76,7 @@ test("J04 denies absent, duplicate, malformed and oversized Bearer headers befor
 test("J04 permits edit only with verified identity, active session and DB permission plus aal2", async () => {
   const f = fixture();
   assert.deepEqual(await f.gate.requireEditor(bearer, "pricing:edit"), {
-    actorId: userId, permissions:["pricing:edit"],
+    actorId: userId, permissions:["pricing:view","pricing:edit"],
   });
   assert.deepEqual(f.counts(), {verifyCalls:1, accessCalls:1});
 });
@@ -156,4 +158,10 @@ test("J04 rejects unsafe issuer configuration and unknown permissions at constru
   const f=fixture();
   await fails("permission_denied",()=>f.gate.requireEditor(bearer,"pricing:delete" as "pricing:edit"));
   assert.deepEqual(f.counts(),{verifyCalls:0,accessCalls:0});
+});
+
+test("J04 edit-only ACL does not grant edit; verified bound TOTP is mandatory",async()=>{
+  await fails("permission_denied",()=>fixture({permissions:["pricing:edit"]}).gate.requireEditor(bearer,"pricing:edit"));
+  await fails("mfa_required",()=>fixture({sessionTotpVerified:false}).gate.requireEditor(bearer,"pricing:edit"));
+  await fails("invalid_token",()=>fixture({claims:{...validClaims,aal:"unknown"}}).gate.requireEditor(bearer,"pricing:view"));
 });
