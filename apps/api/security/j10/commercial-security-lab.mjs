@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {qualifyLedger} from './commercial-ledger-tests.mjs';
 import {randomBytes,createHash} from 'node:crypto';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -66,4 +67,5 @@ try{
  await test('J10 commit-ordered probe and revocation lock, no reusable grant',async()=>{const c=await connect('j10_probe',creds.j10_probe);await c.query('begin');try{assert.equal(await scalar(c,"select j10_private.authorize_probe($1,'commercial:view')",[hash(tokens.admin)]),true);await admin.query("set lock_timeout='150ms'");await assert.rejects(()=>admin.query('update j10_private.memberships set active=false where actor=$1',[user]),e=>e?.code==='55P03');await c.query('commit');}finally{await c.query('rollback');await admin.query('reset lock_timeout');await close(c)}await admin.query('update j10_private.memberships set active=false where actor=$1',[user]);await status(probe('admin'),'denied')});
  await test('J10 DB failure and missing positive environment guard',async()=>{await status(probeCommercialLab(tokens.admin,'commercial:view',async()=>{throw Error('private fixture failure')}),'denied');delete process.env.J10_DISPOSABLE_PG17;try{await status(probeCommercialLab(tokens.admin,'commercial:view',async()=>assert.fail('connect called')),'denied')}finally{process.env.J10_DISPOSABLE_PG17='YES'}});
  assert.equal(passed,15);console.log('J10_D1A_RESULT '+JSON.stringify({passed,total:15}));
+ await qualifyLedger({admin,connect,close,creds,tokens,hash,user,other,scalar,denied});
 }finally{for(const c of clients)await c.end().catch(()=>{});if(started)await pg.stop();rmSync(dir,{recursive:true,force:true});console.log('J10_D1A_CLEANUP PASS')}
