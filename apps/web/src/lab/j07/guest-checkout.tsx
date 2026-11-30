@@ -1,5 +1,5 @@
 "use client";
-import {useRef,useState,type FormEvent,type ReactNode,type ChangeEvent} from "react";
+import {useRef,useState,useLayoutEffect,type FormEvent,type ReactNode,type ChangeEvent} from "react";
 import styles from "./guest-checkout.module.css";
 import Image from "next/image";
 import type {StudioVisualConfig} from "./server-visual";
@@ -36,7 +36,15 @@ export default function GuestCheckoutLab({configuration,lang,preview,onBack,onLa
  const [manifest,setManifest]=useState<Manifest|null>(null),[visualLoaded,setVisualLoaded]=useState(false),[visualFailed,setVisualFailed]=useState(false),[unsupported,setUnsupported]=useState(false);
  const labels=lang==="ar"?{unsupported:"هذه المعاينة غير قابلة للاعتماد التجريبي. عد إلى الاستوديو لتعديل الاسم أو اختيار شعار PNG/JPEG صالح.",ready:"راجع المعاينة التي أنشأها الخادم قبل الموافقة.",confirm:"أوافق على المعاينة التجريبية",done:"تم تسجيل الموافقة التجريبية",failed:"تعذر تحميل المعاينة. أعد حساب العرض.",again:"العودة إلى الاستوديو",checked:"تم التحقق من بيانات الاتصال",saved:"تم حفظ المعاينة والموافقة التجريبية. لا يوجد طلب أو دفع.",savedIntro:"راجع أدناه المعاينة وملخص عرض السعر.",savedHeading:"المعاينة المعتمدة تجريبياً",quoteNote:"عرض تجريبي تمت مراجعته عند التحقق من بيانات الاتصال. لا يمكن الشراء."}:{unsupported:"Ce visuel ne peut pas être certifié en LAB. Revenez au Studio pour adapter le nom ou choisir un logo PNG/JPEG valide.",ready:"Examinez le visuel généré par le serveur avant de confirmer.",confirm:"Je valide cet aperçu LAB",done:"Accord LAB enregistré",failed:"L’aperçu n’a pas pu être chargé. Recalculez le devis.",again:"Retour au Studio",checked:"Coordonnées vérifiées",saved:"Aperçu et accord LAB archivés. Aucune commande ni aucun paiement.",savedIntro:"Retrouvez ci-dessous votre aperçu et le détail du devis.",savedHeading:"Aperçu validé en LAB",quoteNote:"Devis LAB revalidé lors de la vérification des coordonnées. Aucun achat possible."};
  const pending=useRef(false),form=useRef<HTMLFormElement>(null),heading=useRef<HTMLHeadingElement>(null);
- function move(next:Stage){setStage(next);requestAnimationFrame(()=>{heading.current?.focus();window.scrollTo(0,0);});}
+ const focusIntent=useRef<"heading"|"invalid"|null>(null);
+ useLayoutEffect(()=>{
+  if(busy||!focusIntent.current)return;
+  const target=focusIntent.current==="heading"?heading.current:form.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+  if(!target)return;
+  const intent=focusIntent.current;focusIntent.current=null;
+  target.focus();if(intent==="heading")window.scrollTo(0,0);
+ },[busy,stage,errors]);
+ function move(next:Stage){focusIntent.current="heading";setStage(next);}
  function stale(){setQuote(null);setManifest(null);setVisualLoaded(false);setVisualFailed(false);setErrors([]);move("stale");}
  async function locked(fn:()=>Promise<void>){if(pending.current)return;pending.current=true;setBusy(true);try{await fn();}catch{stale();}finally{pending.current=false;setBusy(false);}}
  async function issue(next:Mode){await locked(async()=>{setMode(next);setQuote(null);setErrors([]);setManifest(null);setVisualLoaded(false);setVisualFailed(false);setUnsupported(false);const reset=await action({action:"reset"});if(reset.status!==200||reset.body.state!=="new"||reset.body.orderable!==false){stale();return;}const r=await action({action:"issue",mode:next,configuration}),q=quoteOf(r.body.quote);if(r.status===422&&r.body.state==="visual_unavailable"){setUnsupported(true);move("selection");return;}if(r.status!==200||r.body.state!=="quote"||r.body.orderable!==false||r.body.mode!==next||!q){stale();return;}setQuote(q);move("coordinates");});}
@@ -45,7 +53,7 @@ export default function GuestCheckoutLab({configuration,lang,preview,onBack,onLa
   const contact={name:values.name,phone:values.phone,...(values.email?{email:values.email}:{}),...(mode==="delivery"?{city:values.city,address:values.address}:{})};
   const r=await action({action:"contact",contact,locale:lang});
   if(r.status===422&&r.body.state==="contact_invalid"&&Array.isArray(r.body.fields)){
-   const fields=allFields.filter(k=>r.body.fields.includes(k));setErrors(fields);requestAnimationFrame(()=>form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());return;
+   const fields=allFields.filter(k=>r.body.fields.includes(k));focusIntent.current=fields.length?"invalid":null;setErrors(fields);return;
   }
   if(r.status!==200||r.body.state!=="contact"||r.body.orderable!==false||r.body.visualVersion!=="lab-config-v1"||r.body.statementVersion!=="lab-visual-v1"||typeof r.body.visualDigest!=="string"||!/^[a-f0-9]{64}$/.test(r.body.visualDigest)||typeof r.body.statement!=="string"){stale();return;}
   setManifest({visualVersion:r.body.visualVersion,visualDigest:r.body.visualDigest,statementVersion:r.body.statementVersion,statement:r.body.statement});setVisualLoaded(false);setVisualFailed(false);

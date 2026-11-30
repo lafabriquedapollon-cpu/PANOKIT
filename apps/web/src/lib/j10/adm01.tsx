@@ -1,5 +1,5 @@
 "use client";
-import {useState,useRef,useEffect,useCallback} from "react";
+import {useState,useRef,useEffect,useLayoutEffect,useCallback} from "react";
 import {Home,ShoppingCart,Layers,ChartNoAxesColumn,ShieldCheck,LockKeyhole,Database,Wallet,Scale,CalendarDays,AlertTriangle,RefreshCw,Info,ChevronLeft,ChevronRight} from "lucide-react";
 
 type Lang="fr"|"ar";
@@ -66,13 +66,18 @@ export function Adm01Lab(){
   finally{if(controller.current===c)busy.current=false}
  },[]);
  useEffect(()=>{void load(initialPeriod());return()=>{controller.current?.abort();controller.current=null;busy.current=false}},[load]);
+ const restoreDetailFocus=useRef(false);
+ useLayoutEffect(()=>{
+  if(selected){detailPanel.current?.focus();return}
+  if(restoreDetailFocus.current){restoreDetailFocus.current=false;const trigger=detailTrigger.current;if(trigger?.isConnected)trigger.focus()}
+ },[selected]);
  const open=async(id:string,el:HTMLElement)=>{
   if(busy.current)return;busy.current=true;const c=new AbortController();controller.current=c;detailTrigger.current=el;
-  try{const data=readOrder(await read("orders/"+id,c.signal));if(data.id!==id)throw Error("schema");if(!c.signal.aborted){setSelected(data);requestAnimationFrame(()=>detailPanel.current?.focus())}}
+  try{const data=readOrder(await read("orders/"+id,c.signal));if(data.id!==id)throw Error("schema");if(!c.signal.aborted){setSelected(data)}}
   catch(e){if(!c.signal.aborted){setSummary(null);setPage(null);setSelected(null);setState(e instanceof Denied?"denied":"unavailable")}}
   finally{if(controller.current===c)busy.current=false}
  };
- const close=()=>{setSelected(null);requestAnimationFrame(()=>detailTrigger.current?.focus())};
+ const close=()=>{restoreDetailFocus.current=true;setSelected(null)};
  const apply=(e:React.FormEvent)=>{e.preventDefault();if(!valid(draft.from,draft.to)){setError(true);return}if(busy.current)return;setError(false);setPeriod(draft);setHistory([null]);if(periodDetails.current)periodDetails.current.open=false;periodTrigger.current?.focus();void load(draft)};
  const values=summary?[money(summary.invoicedHtMinor,w.na),money(summary.simulatedReceivedTtcMinor,w.na),summary.confirmedOrders===null?w.na:String(summary.confirmedOrders),summary.reconciliationGaps===null?w.na:String(summary.reconciliationGaps)]:["—","—","—","—"];
  const langControl=<div className="adm-lang" role="group" aria-label={lang==="fr"?"Langue":"اللغة"}>{(["fr","ar"] as const).map(x=><button key={x} type="button" aria-pressed={lang===x} onClick={()=>setLang(x)}>{x.toUpperCase()}</button>)}</div>;
