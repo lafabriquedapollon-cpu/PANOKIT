@@ -85,6 +85,7 @@ test("J11 canonical digest and replay/conflict",()=>{
  const e=event(), reverse=Object.fromEntries(Object.entries(e).reverse());
  assert.equal(compareReplay(e,reverse),"duplicate");assert.equal(compareReplay(e,{...e,correlationId:other}),"conflict");
  assert.equal(compareReplay(e,{...e,aggregateVersion:3}),"conflict");assert.equal(compareReplay(e,event("bat.approved.v1")),"distinct");
+ assert.equal(compareReplay(event("bat.approved.v1"),event("bat.refused.v1")),"conflict");
  assert.equal(compareReplay(e,null),"invalid");assert.equal(compareReplay(e,{...e,occurredAt:"2026-11-30T12:00:01.000Z"}),"conflict");
  assert.notEqual(eventIdentity("a","bc","bat.action.required.v1"),eventIdentity("ab","c","bat.action.required.v1"));
 });

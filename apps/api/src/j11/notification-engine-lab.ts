@@ -109,6 +109,8 @@ export function normalizeEvent(input:unknown):Normalization{
 export function compareReplay(previous:unknown,next:unknown):"invalid"|"distinct"|"duplicate"|"conflict"{
   const a=normalizeEvent(previous),b=normalizeEvent(next);
   if(a.status!=="valid"||b.status!=="valid")return "invalid";
+  // Each canonical source row has one transition type, even when its normalized event ID differs.
+  if(a.event.sourceNamespace===b.event.sourceNamespace&&a.event.sourceId===b.event.sourceId&&a.event.eventType!==b.event.eventType)return "conflict";
   return a.event.eventId!==b.event.eventId?"distinct":a.digest===b.digest?"duplicate":"conflict";
 }
 
