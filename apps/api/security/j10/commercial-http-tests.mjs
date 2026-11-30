@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {qualifyAdmBroker} from './adm-lab-broker-tests.mjs';
+import {qualifyAdmReact} from './adm-lab-react-tests.mjs';
 import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -48,5 +49,6 @@ export async function qualifyHttp({admin,connect,close,creds,tokens,hash,user,sc
   await test('C14 DB failure and positive LAB guard, no sensitive detail',async()=>{broken=await startCommercialHttpLab(async()=>{throw Error('postgres://private-secret')});await status(summary,503,{base:broken.baseUrl});delete process.env.J10_DISPOSABLE_PG17;try{await status(summary,403);await assert.rejects(()=>startCommercialHttpLab(async()=>assert.fail('DB contacted')))}finally{process.env.J10_DISPOSABLE_PG17='YES'}});
   assert.equal(passed,14);console.log('J10_D1C_RESULT '+JSON.stringify({passed,total:14}));
   await qualifyAdmBroker({svc,broken,admin,tokens,user,summary,orders,detail});
+  await qualifyAdmReact({svc,broken,admin,tokens,user,summary});
  }finally{if(broken)await broken.close();if(svc)await svc.close();console.log('J10_D1C_HTTP_CLEANUP PASS')}
 }

@@ -28,15 +28,16 @@ function target(raw){
  if(q.has('after')&&!uuid.test(q.get('after')))return null;
  return '/lab/commercial/'+suffix+'?'+q.toString();
 }
-async function bounded(response){
+async function boundedBytes(response,limit){
  if(!response.body)throw Error('missing body');
  const reader=response.body.getReader();let size=0;const chunks=[];
- try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max)throw Error('bounded response');chunks.push(value)}}
+ try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit)throw Error('bounded response');chunks.push(value)}}
  finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
- return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+ return Buffer.concat(chunks);
 }
 /** LAB only. Session issuance is a server-side harness operation, never HTTP. */
-export async function startAdmBroker(upstream){
+export async function startAdmBroker(upstream,uiOrigin=null){
+ if(uiOrigin!==null&&(typeof uiOrigin!=='string'||!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(uiOrigin)||Number(new URL(uiOrigin).port)>65535))throw Error('LAB UI denied');
  if(!positive()||typeof upstream!=='string'||!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(upstream)||Number(new URL(upstream).port)>65535)throw Error('LAB denied');
  const sessions=new Map(),inflight=new Set();let host='',closed=false;
  const server=createServer({maxHeaderSize:8192},async(req,res)=>{
@@ -47,6 +48,18 @@ export async function startAdmBroker(upstream){
     (req.headers['sec-fetch-site']!==undefined&&!['same-origin','none'].includes(req.headers['sec-fetch-site'])))return fail(res,403);
    if(req.method!=='GET')return fail(res,404);
    if(req.headers['transfer-encoding']!==undefined||(req.headers['content-length']!==undefined&&req.headers['content-length']!=='0'))return fail(res,400);
+   // Only the transient Next shell and immutable local build assets. No cookie/header is forwarded.
+   if(uiOrigin&&(req.url==='/adm-lab/proof'||/^\/_next\/static\/[A-Za-z0-9._()/\-]+$/.test(req.url??''))){
+    if(req.url.split('/').some(x=>x==='.'||x==='..'))return fail(res,403);
+    const response=await fetch(uiOrigin+req.url,{redirect:'error',signal:AbortSignal.timeout(8000)});
+    if(!response.ok){await response.body?.cancel();return fail(res,503)}
+    const contentType=response.headers.get('content-type')??'';
+    if(req.url==='/adm-lab/proof'?!contentType.startsWith('text/html'):!(/^(application\/javascript|text\/javascript|text\/css|font\/woff2?|application\/font-woff|application\/octet-stream)/.test(contentType)))return fail(res,503);
+    const bytes=await boundedBytes(response,8*1024*1024);
+    if(!positive()||closed)return fail(res,403);
+    res.writeHead(200,{'content-type':contentType,'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','cross-origin-resource-policy':'same-origin','content-security-policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"});
+    return res.end(bytes);
+   }
    if(countHeader(req,'cookie')!==1)return fail(res,403);
    const c=req.headers.cookie??'',m=new RegExp('^'+cookieName+'=([a-f0-9]{64})$').exec(c);
    if(!m)return fail(res,403);
@@ -60,7 +73,7 @@ export async function startAdmBroker(upstream){
     const response=await fetch(upstream+path,{headers:{authorization:'Bearer '+s.cap},redirect:'error',signal:AbortSignal.timeout(6000)});
     if(!positive()||closed||sessions.get(sid)!==s||s.expires<=Date.now()){await response.body?.cancel();return fail(res,403)}
     if(response.status!==200){await response.body?.cancel();return fail(res,[401,403].includes(response.status)?403:[400,404].includes(response.status)?response.status:503)}
-    const data=await bounded(response);
+    const data=JSON.parse((await boundedBytes(response,max)).toString('utf8'));
     if(!positive()||closed||sessions.get(sid)!==s||s.expires<=Date.now())return fail(res,403);
     if(!data||data.status!=='ok'||data.scope!=='LAB'||data.manufacturable!==false||!Object.hasOwn(data,'data')||
       Object.keys(data).sort().join('|')!=='data|manufacturable|scope|status')return fail(res,503);
