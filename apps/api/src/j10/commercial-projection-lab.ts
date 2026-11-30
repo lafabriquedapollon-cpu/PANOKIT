@@ -115,7 +115,7 @@ class CommercialController{
    c=await this.connect();
    const id=await c.query("select session_user::text as login,current_user::text as role,current_database() as db,current_setting('server_version_num')::int as version,host(inet_server_addr()) as host");
    const r=id.rows[0];
-   if(id.rows.length!==1||r.login!=="j10_probe"||r.role!=="j10_probe"||r.db!=="panokit_j10_security_lab"||r.version!==170012||r.host!=="127.0.0.1")throw unavailable();
+   if(id.rows.length!==1||r.login!=="j10_probe"||r.role!=="j10_probe"||(r.db!=="panokit_j10_security_lab"&&!(process.env.J10_COMPOSE_J07==="YES"&&r.db==="panokit_j03_industrial_lab"))||r.version!==170012||r.host!=="127.0.0.1")throw unavailable();
    await c.query("begin isolation level read committed");begun=true;
    let data:unknown;
    if(op==="detail"){

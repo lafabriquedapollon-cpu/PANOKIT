@@ -210,6 +210,11 @@ try{
   assert.equal(await consentCount(),2);
   assert.equal(await scalar(admin,"select locale from j06_private.guest_visual_consents where receipt_id=$1",[deliveryReceipt]),'ar');
  });
+ if(process.env.J10_COMPOSE_J07==='YES'){
+  assert.equal(process.env.CI,'true');assert.equal(process.env.J10_DISPOSABLE_PG17,'YES');
+  const {qualifyIntegrated}=await import('./commercial-integrated-tests.mjs');
+  await qualifyIntegrated({admin,boot,connect,close,scalar,denied,runtime,outsider,pickupReceipt,deliveryReceipt,sessionHash:hashToken(session),wrongSessionHash:hashToken(otherSession),archiveDigest,expectedMinor:String(lease.quote.amounts.totalMinor)});
+ }
  const [intake,issuer,workshop,wrongWorkshop]=await Promise.all(['j08_intake','j08_issuer','j08_workshop_a','j08_workshop_b'].map(login));
  const batCase='11111111-1111-4111-8111-111111111111',batOther='22222222-2222-4222-8222-222222222222';let activeBatCase=batCase;
  const tx=async(c,q,args)=>{await c.query('begin isolation level serializable');try{const v=await scalar(c,q,args);await c.query('commit');return v;}catch(e){await c.query('rollback');throw e;}};

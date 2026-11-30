@@ -36,7 +36,7 @@ CREATE FUNCTION j10_private.require_ledger_writer(p_hash text) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,j10_private AS $$
 DECLARE s j10_private.sessions%ROWTYPE; a j10_private.memberships%ROWTYPE;
 BEGIN
- IF session_user <> 'j10_writer' OR current_database() <> 'panokit_j10_security_lab' OR
+ IF session_user <> 'j10_writer' OR current_database() NOT IN ('panokit_j10_security_lab','panokit_j03_industrial_lab') OR
     host(inet_server_addr()) IS DISTINCT FROM '127.0.0.1' OR current_setting('server_version_num')::int <> 170012 OR
     current_setting('transaction_isolation') <> 'read committed' OR
     p_hash IS NULL OR p_hash !~ '^[a-f0-9]{64}$' THEN RAISE EXCEPTION 'denied' USING ERRCODE='42501'; END IF;

@@ -22,7 +22,8 @@ CREATE FUNCTION j10_private.authorize_probe(p_hash text,p_scope text) RETURNS bo
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,j10_private AS $$
 DECLARE s j10_private.sessions%ROWTYPE; a j10_private.memberships%ROWTYPE;
 BEGIN
- IF session_user <> 'j10_probe' OR current_database() <> 'panokit_j10_security_lab' OR
+ IF session_user <> 'j10_probe' OR current_database() NOT IN ('panokit_j10_security_lab','panokit_j03_industrial_lab') OR
+    current_setting('server_version_num')::int <> 170012 OR
     host(inet_server_addr()) IS DISTINCT FROM '127.0.0.1' OR
     p_hash IS NULL OR p_hash !~ '^[a-f0-9]{64}$' OR
     p_scope IS NULL OR p_scope NOT IN ('commercial:view','commercial:export') THEN RETURN false; END IF;
