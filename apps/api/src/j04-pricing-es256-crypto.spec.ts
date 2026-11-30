@@ -85,7 +85,7 @@ const validAccess: CurrentAccessReader = {
   async readAccess(userIdActual, sessionIdActual) {
     return {
       userId: userIdActual, sessionId: sessionIdActual,
-      sessionActive: true, userActive: true, sessionAal: "aal2",
+      sessionActive: true, userActive: true, sessionAal: "aal2", sessionTotpVerified:true,
       permissions: ["pricing:view", "pricing:edit"],
     };
   },
@@ -106,7 +106,7 @@ test("J04 crypto lab verifies real ES256 P-256 signatures before issuing edit ri
   const claims=await new SupabaseSdkClaimsVerifier(sdk).verifyAccessToken(jwt);
   assert.equal(claims?.sub,userId);
   assert.deepEqual(await gate(sdk).requireEditor("Bearer "+jwt,"pricing:edit"),{
-    actorId:userId, permissions:["pricing:edit"],
+    actorId:userId, permissions:["pricing:view","pricing:edit"],
   });
 });
 test("J04 crypto lab rejects tampered payload even if metadata claims admin",async()=>{
@@ -162,7 +162,7 @@ test("J04 crypto lab signed JWT cannot override freshly revoked server permissio
     async readAccess(userIdActual,sessionIdActual){
       return {
         userId:userIdActual,sessionId:sessionIdActual,
-        sessionActive:true,userActive:true,sessionAal:"aal2",permissions:["pricing:view"],
+        sessionActive:true,userActive:true,sessionAal:"aal2",sessionTotpVerified:true,permissions:["pricing:view"],
       };
     },
   };

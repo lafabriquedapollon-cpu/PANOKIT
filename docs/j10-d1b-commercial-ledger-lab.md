@@ -1,0 +1,7 @@
+# J10-D1B commercial ledger LAB
+
+GOAL: independent append-only web commercial registry and simulated payment journal on disposable PG17. Trusted synthetic intake receipt fixes PANOKIT_WEB, accepted MAD minor units and approved visual digest. D1E must replace fixtures with actual J07 transaction/provenance; no claim of live checkout or financial contract.
+
+Dedicated writer login, admin-only synthetic session with fresh TOTP, view permission and locked membership/session. Dedicated read probe preserves D1A ACL; no direct ledger table privileges. No real provider, export, fabrication or public route. All ledger rows immutable to ordinary DML; database owner/superuser DDL is an explicit trust boundary. Payment identifiers globally unique, conflicting payload refused, exact replay returns prior ID. Order lock and read-committed snapshots protect sums; advisory lock for global idempotency key. Audit writes share transaction; rolled back together. Integer minor units, partial simulated payment allowed; no business refund/commission policy implied. Commit-ordered revocation only; wall-clock-at-commit not certified, SEC-01 remains open.
+
+SUCCESS: 13 named D1B cases on same actual PG17 workflow, plus existing 15 D1A cases and regression checks. Counts are targets until CI logs verified. No merge, migration LIVE or deployment.

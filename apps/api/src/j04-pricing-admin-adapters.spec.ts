@@ -40,7 +40,7 @@ function makePort(
     if(throwQuery)throw Error("postgres://internal-host-secret");
     return {rows:[{
       user_id:user,session_id:session,user_active:true,session_active:true,
-      session_aal:"aal2",can_view:true,can_edit:true,...patch,
+      session_aal:"aal2",session_totp_verified:true,can_view:true,can_edit:true,...patch,
     }]};
   }};
 }
@@ -63,7 +63,7 @@ test("J04 session SQL reader binds UUIDs and enforces exact permissions",async()
   const access=await reader.readAccess(user,session);
   assert.deepEqual(access,{
     userId:user,sessionId:session,userActive:true,sessionActive:true,
-    sessionAal:"aal2",permissions:["pricing:view","pricing:edit"],
+    sessionAal:"aal2",sessionTotpVerified:true,permissions:["pricing:view","pricing:edit"],
   });
 });
 test("J04 never accepts unknown row shape, arbitrary session or duplicate results",async()=>{
@@ -81,7 +81,7 @@ test("J04 real adapter boundary works end-to-end with injectable SDK and DB port
     ()=>time,
   );
   assert.deepEqual(await gate.requireEditor("Bearer "+fakeJwt,"pricing:edit"),{
-    actorId:user,permissions:["pricing:edit"],
+    actorId:user,permissions:["pricing:view","pricing:edit"],
   });
 });
 test("J04 fresh session AAL downgrade denies write even for signed AAL2 JWT",async()=>{
@@ -119,4 +119,16 @@ test("J04 revoked session and disabled user fail closed on fresh read",async()=>
     );
     await fails("permission_denied",()=>gate.requireEditor("Bearer "+fakeJwt,"pricing:edit"));
   }
+});
+
+test("J04 reader rejects inconsistent edit-only and missing factor evidence", async()=>{
+  for (const patch of [{can_view:false},{session_totp_verified:undefined},{session_totp_verified:"true"}]) {
+    await assert.rejects(()=>new PostgresPricingAccessReader(makePort(patch)).readAccess(user,session));
+  }
+});
+test("J04 adapter denies edit when current bound TOTP is absent",async()=>{
+  const gate=new PricingAdminIdentityGate(issuer,new SupabaseSdkClaimsVerifier(mockSdk(claims())),
+    new PostgresPricingAccessReader(makePort({session_totp_verified:false})),()=>time);
+  await fails("mfa_required",()=>gate.requireEditor("Bearer "+fakeJwt,"pricing:edit"));
+  assert.equal((await gate.requireEditor("Bearer "+fakeJwt,"pricing:view")).actorId,user);
 });

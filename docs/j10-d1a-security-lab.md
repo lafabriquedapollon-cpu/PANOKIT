@@ -1,0 +1,9 @@
+# J10-D1A — isolated commercial security LAB
+
+GOAL: restore J04's approved dual pricing scope and current user/session-bound verified TOTP requirement; demonstrate separate commercial authorization probes on actual disposable PG17. No runtime registration, public route, real identity, export, commercial write, payment or manufacturing capability.
+
+The J04 adapter reads current ACL/session and the linked verified TOTP factor; editing requires both scopes and JWT/session AAL2. The historical J04 SQL fixture is not the new proof: the J10 harness exercises the actual compiled reader and gate with a synthetic verifier (existing ES256 tests separately exercise signature verification). This is not a production Supabase schema migration or a proof that the hosted schema is compatible.
+
+J10 uses synthetic opaque 256-bit capabilities, only digests persisted, current private membership and expiry/revocation checked by a dedicated PG function. The DB function is scoped to the dedicated login and local lab database, fixed search path, no table access granted to probe role. Commercial view/export authorization probes only; no export bytes or real operation. Sales/factory denied by default even with flags. Export probe additionally requires synthetic TOTP flag. Lock ordering demonstrates authorization transaction vs membership revocation; the result is not a reusable ticket. Actual future sensitive writes must authorize and act within the same transaction with fresh verified session/factor/ACL and independently qualify SEC-01 A2. No claim of atomic revocation at network delivery or provider integration.
+
+SUCCESS: 15 named PG17 cases, cleanup, typecheck/lint/test/build, existing regression workflows. Counts are expected until CI completes. J04/SEC-01, B–F business approvals and LIVE gates remain open. Main and Vercel configs unchanged. Canonical roadmap: https://app.notion.com/p/41777c6633628195b96cdc442fae78ec

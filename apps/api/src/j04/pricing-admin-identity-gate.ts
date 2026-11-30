@@ -35,6 +35,8 @@ export type CurrentPricingAccess = {
   userActive: boolean;
   /** Current AAL from auth.sessions, not only a possibly stale JWT claim. */
   sessionAal: string;
+  /** Current verified TOTP factor bound to this session and user. */
+  sessionTotpVerified: boolean;
   permissions: readonly string[];
 };
 /** Security-critical adapter; not allowed to simply JSON.parse a JWT. */
@@ -112,6 +114,7 @@ export class PricingAdminIdentityGate {
     if (!claims || claims.iss !== this.expectedIssuer ||
       claims.aud !== "authenticated" || claims.role !== "authenticated" ||
       claims.is_anonymous !== false ||
+      (claims.aal !== "aal1" && claims.aal !== "aal2") ||
       typeof claims.sub !== "string" || !UUID.test(claims.sub) ||
       typeof claims.session_id !== "string" || !UUID.test(claims.session_id) ||
       !Number.isSafeInteger(claims.exp) || !Number.isSafeInteger(claims.iat) ||
@@ -132,14 +135,15 @@ export class PricingAdminIdentityGate {
     if (!current || current.userId !== claims.sub ||
       current.sessionId !== claims.session_id ||
       current.userActive !== true || current.sessionActive !== true ||
-      !Array.isArray(current.permissions) || !current.permissions.includes(permission)) {
+      !Array.isArray(current.permissions) || !current.permissions.includes(permission) ||
+      (permission === "pricing:edit" && !current.permissions.includes("pricing:view"))) {
       throw new PricingIdentityError("permission_denied");
     }
-    if (permission === "pricing:edit" && (claims.aal !== "aal2" || current.sessionAal !== "aal2")) {
+    if (permission === "pricing:edit" && (claims.aal !== "aal2" || current.sessionAal !== "aal2" || current.sessionTotpVerified !== true)) {
       throw new PricingIdentityError("mfa_required");
     }
     // Minimal output is structurally compatible with J06 InternalEditor; it
     // does not contain broad account roles or raw JWT claims.
-    return { actorId: claims.sub, permissions: [permission] };
+    return { actorId: claims.sub, permissions: permission === "pricing:edit" ? ["pricing:view", "pricing:edit"] : ["pricing:view"] };
   }
 }
