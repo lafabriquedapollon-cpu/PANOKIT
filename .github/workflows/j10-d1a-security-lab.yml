@@ -104,7 +104,7 @@ jobs:
           export J06_PORT="$GITHUB_WORKSPACE/apps/api/dist/j06/quote-pg-lab.js"
           export J06_HTTP="$GITHUB_WORKSPACE/apps/api/dist/j06/quote-http-lab.js"
           J10_COMPOSE_J07=YES node quote-lab.mjs --disposable-lab
-          (cd "$J10_UI_EVIDENCE"; sha256sum *.png adm-report.json d1e-report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+          (cd "$J10_UI_EVIDENCE"; sha256sum *.png adm-report.json d1e-report.json d2-report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
       - name: Upload ADM isolated proof
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
