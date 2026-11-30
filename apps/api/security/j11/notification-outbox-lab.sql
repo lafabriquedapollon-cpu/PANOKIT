@@ -205,6 +205,14 @@ BEGIN
  SELECT * INTO e FROM j11_private.events WHERE event_id=p_event FOR UPDATE;
  IF NOT FOUND THEN RETURN 'unknown'; END IF;
  IF e.envelope=p_observed THEN RETURN 'duplicate'; END IF;
+ -- Reject unrelated/malformed submissions. The reconciler is a privileged LAB-only
+ -- operator, not an authoritative source. It may quarantine, never dispatch.
+ IF jsonb_typeof(p_observed)<>'object' OR p_observed->>'sourceNamespace' IS DISTINCT FROM e.source_namespace
+ OR p_observed->>'sourceId' IS DISTINCT FROM e.source_id
+ OR p_observed->>'environment' IS DISTINCT FROM 'LAB' OR p_observed->'schemaVersion' IS DISTINCT FROM '1'::jsonb
+ OR p_observed->>'eventType' IS NULL
+ OR p_observed->>'eventId' IS DISTINCT FROM j11_private.hash_tuple(json_build_array('PANOKIT','J11','LAB',1,e.source_namespace,e.source_id,p_observed->>'eventType'))
+ THEN RETURN 'invalid'; END IF;
  IF NOT EXISTS(SELECT 1 FROM j11_private.audit WHERE event_id=e.event_id AND reason='CONFLICT') THEN
   INSERT INTO j11_private.audit(event_id,reason) VALUES(e.event_id,'CONFLICT');
  END IF;
@@ -232,7 +240,7 @@ BEGIN
  IF i.role_kind='admin' THEN ok:=j10_private.j11_admin_active(i.recipient_ref) AND ok; END IF;
  PERFORM 1 FROM j11_private.events WHERE event_id=e.event_id FOR UPDATE;
  SELECT * INTO r FROM j11_private.consent_fixtures WHERE receipt_id=e.receipt_id AND recipient_ref=i.recipient_ref FOR SHARE;
- IF NOT FOUND OR NOT r.active OR r.role_kind<>i.role_kind OR (i.role_kind='workshop' AND r.workshop IS DISTINCT FROM expected_workshop) THEN ok:=false; END IF;
+ IF NOT FOUND OR NOT r.active OR r.role_kind<>i.role_kind OR (i.role_kind='workshop' AND (expected_workshop IS NULL OR r.workshop IS DISTINCT FROM expected_workshop)) THEN ok:=false; END IF;
  SELECT * INTO STRICT i FROM j11_private.intents WHERE intent_id=p_intent FOR UPDATE;
  IF i.state<>'PENDING' THEN RETURN i.state; END IF;
  SELECT * INTO STRICT d FROM j11_private.deliveries WHERE intent_id=p_intent FOR UPDATE;
@@ -250,7 +258,7 @@ BEGIN
 END $$;
 CREATE FUNCTION j11_private.read_mine() RETURNS TABLE(intent_id text,event_type text,state text)
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,j11_private AS $$
- SELECT i.intent_id,e.event_type,i.state FROM j11_private.intents i JOIN j11_private.events e USING(event_id)
+ SELECT i.intent_id,e.event_type,CASE WHEN r.role_kind='admin' THEN i.state ELSE NULL::text END FROM j11_private.intents i JOIN j11_private.events e USING(event_id)
  JOIN j11_private.consent_fixtures r ON r.receipt_id=e.receipt_id AND r.recipient_ref=i.recipient_ref
  WHERE r.principal=session_user AND r.active AND r.role_kind=i.role_kind
  AND (r.role_kind<>'admin' OR j10_private.j11_admin_active(r.recipient_ref))

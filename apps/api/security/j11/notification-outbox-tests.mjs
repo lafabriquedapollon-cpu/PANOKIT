@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 export async function qualifyJ11({admin,boot,connect,close,scalar,denied,login,pickupReceipt,secondReceipt,sessionHash,secondSessionHash,archiveBytes,archiveDigest,restart}){
  assert.equal(process.env.CI,'true');assert.equal(process.env.J11_DISPOSABLE_PG17,'YES');
- const {normalizeEvent,routeEvent}=createRequire(import.meta.url)(process.env.J11_ENGINE);
+ const {normalizeEvent,routeEvent,eventIdentity}=createRequire(import.meta.url)(process.env.J11_ENGINE);
  const roles=['j04_probe','j10_probe','j10_outsider','j10_writer','j11_dispatcher','j11_reconciler','j11_fixture_manager','j11_reader_a','j11_reader_b','j11_reader_admin','j11_reader_workshop'];
  const creds={},opened=[];const c=async role=>{const v=await connect(role,creds[role]);opened.push(v);return v;};
  const checks=[];const test=async(name,fn)=>{await fn();checks.push(name);console.log('J11_D1B '+JSON.stringify({name,status:'PASS'}));};
@@ -69,17 +69,21 @@ export async function qualifyJ11({admin,boot,connect,close,scalar,denied,login,p
    openIntent=await latest('workshop.case.opened.v1',w);assert.ok(openIntent);
   });
   await test('B05 100 concurrent acceptance calls, one durable fake receipt, no transport',async()=>{
-   const pool=await Promise.all(Array.from({length:10},()=>c('j11_dispatcher')));
-   const results=await Promise.all(pool.map(async db=>{const values=[];for(let i=0;i<10;i++)values.push(await accept(openIntent,db));return values;}));
-   assert.equal(results.flat().length,100);assert.ok(results.flat().every(x=>x==='SIMULATED_ACCEPTED'));
+   const pool=await Promise.all(Array.from({length:100},()=>c('j11_dispatcher')));
+   const pids=await Promise.all(pool.map(db=>scalar(db,'select pg_backend_pid()')));assert.equal(new Set(pids).size,100);
+   const results=await Promise.all(pool.map(db=>accept(openIntent,db)));
+   assert.equal(results.length,100);assert.ok(results.every(x=>x==='SIMULATED_ACCEPTED'));
    assert.equal(await count('fake_receipts'),1);assert.equal(await count('attempts'),1);
    for(const db of pool){await close(db);opened.splice(opened.indexOf(db),1);}
   });
   await test('B06 reader identity scope and no raw source/token fields',async()=>{
    const ar=(await readerA.query('select * from j11_private.read_mine()')).rows,br=(await readerB.query('select * from j11_private.read_mine()')).rows;
    assert.equal(ar.length,1);assert.equal(br.length,1);assert.notEqual(ar[0].intent_id,br[0].intent_id);assert.deepEqual(Object.keys(ar[0]).sort(),['event_type','intent_id','state']);
-   assert.equal((await readerWorkshop.query('select * from j11_private.read_mine()')).rows.length,2);
-   assert.equal((await readerAdmin.query('select * from j11_private.read_mine()')).rows.length,2);
+   assert.ok([...ar,...br].every(r=>r.state===null));
+   const wr=(await readerWorkshop.query('select * from j11_private.read_mine()')).rows;
+   assert.equal(wr.length,2);assert.ok(wr.every(r=>r.state===null));
+   const adm=(await readerAdmin.query('select * from j11_private.read_mine()')).rows;
+   assert.equal(adm.length,2);assert.ok(adm.every(r=>r.state==='PENDING'));
    assert.equal(await decide(caseA,0,'feasible',wrong),false);
   });
   await test('B07 actual technical decisions, link rotation, refusal, supersession and expiry',async()=>{
@@ -127,8 +131,10 @@ export async function qualifyJ11({admin,boot,connect,close,scalar,denied,login,p
    const id=await latest('order.registered.v1',b),before=await count('fake_receipts');
    await manager.query('begin');try{
     assert.equal(await set(secondReceipt,b,false,false,false),true);
-    const pending=accept(id);await new Promise(r=>setTimeout(r,80));await manager.query('commit');
-    assert.equal(await pending,'CANCELLED_STALE');
+    const pid=await scalar(dispatch,'select pg_backend_pid()');
+    const pending=accept(id);let blocked=false;
+    for(let k=0;k<100;k++){if(await scalar(admin,"select coalesce((select wait_event_type='Lock' from pg_stat_activity where pid=$1),false)",[pid])){blocked=true;break;}await new Promise(r=>setTimeout(r,20));}
+    await manager.query('commit');assert.equal(await pending,'CANCELLED_STALE');assert.equal(blocked,true);
    }catch(e){await manager.query('rollback');throw e;}
    assert.equal(await count('fake_receipts'),before);assert.equal((await readerB.query('select * from j11_private.read_mine()')).rows.length,0);
   });
@@ -139,34 +145,50 @@ export async function qualifyJ11({admin,boot,connect,close,scalar,denied,login,p
    await admin.query('update j10_private.memberships set active=true where actor=$1',[actor]);
   });
   await test('B14 replay duplicate and durable conflict quarantine in separate transaction',async()=>{
-   const row=(await admin.query("select * from j11_private.events where event_type='bat.refused.v1'")).rows[0],iid=await latest('bat.refused.v1',a);
+   // A current, otherwise admissible admin intent proves quarantine, not merely a stale BAT.
+   const row=(await admin.query("select * from j11_private.events where event_type='order.registered.v1' and aggregate_id=$1",[orderA])).rows[0];
+   const iid=await scalar(admin,"select intent_id from j11_private.intents where event_id=$1 and recipient_ref=$2",[row.event_id,actor]);
+   assert.equal(await scalar(admin,"select state from j11_private.intents where intent_id=$1",[iid]),'PENDING');
    const compare=payload=>scalar(reconcile,'select j11_private.reconcile($1,$2)',[row.event_id,JSON.stringify(payload)]);
    assert.equal(await compare(row.envelope),'duplicate');
-   const bad={...row.envelope,eventType:'bat.approved.v1'};
+   assert.equal(await compare({...row.envelope,sourceId:'9999999'}),'invalid');
+   const bad={...row.envelope,eventType:'payment.simulated.v1',eventId:eventIdentity(row.source_namespace,row.source_id,'payment.simulated.v1'),payload:{code:'SIMULATED_PAYMENT_RECORDED'}};
+   assert.equal(normalizeEvent(bad).status,'valid');
+   await admin.query('begin');try{
+    assert.equal(await scalar(admin,'select j11_private.capture($1,$2,$3,$4,$5,$6,$7)',[row.source_namespace,row.source_id,bad.eventType,row.aggregate_id,row.aggregate_version,row.receipt_id,row.occurred_at]),'conflict');
+   }finally{await admin.query('rollback');}
+   assert.equal(await scalar(admin,"select count(*)::int from j11_private.audit where event_id=$1 and reason='CONFLICT'",[row.event_id]),0);
    assert.equal(await compare(bad),'conflict');assert.equal(await compare(bad),'conflict');
    assert.equal(await scalar(admin,"select count(*)::int from j11_private.audit where event_id=$1 and reason='CONFLICT'",[row.event_id]),1);
-   assert.equal(await accept(iid),'CANCELLED_STALE');
+   const before=await count('fake_receipts');assert.equal(await accept(iid),'CANCELLED_STALE');assert.equal(await count('fake_receipts'),before);
   });
   await test('B15 final acceptance rollback is atomic',async()=>{
    const id=await latest('bat.expired.v1',actor),before=await count('fake_receipts');
    // Expired version is stale now. Use an unaccepted current order admin intention instead.
-   const current=await latest('order.registered.v1',actor);assert.ok(id&&current);
+   const current=await scalar(admin,"select i.intent_id from j11_private.intents i join j11_private.events e using(event_id) where e.event_type='order.registered.v1' and e.aggregate_id=$1 and i.recipient_ref=$2",[orderB,actor]);assert.ok(id&&current);
    await dispatch.query('begin');try{assert.equal(await accept(current),'SIMULATED_ACCEPTED');assert.equal(await count('fake_receipts'),before);}finally{await dispatch.query('rollback');}
    assert.equal(await count('fake_receipts'),before);assert.equal(await accept(current),'SIMULATED_ACCEPTED');assert.equal(await count('fake_receipts'),before+1);
   });
-  await test('B16 immutable evidence and no public grants',async()=>{
+  await test('B16 workshop reassignment fixture blocks old intent and reader; no cross-workshop leakage',async()=>{
+   const id=await latest('bat.infeasible.v1',w2),before=await count('fake_receipts');assert.ok(id);
+   // Fixture administrator only: simulate a stale recipient assignment while actual J08 stays assigned to A.
+   await admin.query("update j11_private.consent_fixtures set workshop='j08_workshop_b' where receipt_id=$1 and recipient_ref=$2",[secondReceipt,w2]);
+   assert.equal(await accept(id),'CANCELLED_STALE');assert.equal(await count('fake_receipts'),before);
+   const wr=(await readerWorkshop.query('select * from j11_private.read_mine()')).rows;assert.ok(!wr.some(r=>r.intent_id===id));
+  });
+  await test('B17 immutable evidence and no public grants',async()=>{
    for(const table of ['events','audit','attempts','fake_receipts'])await denied(()=>admin.query('delete from j11_private.'+table));
    assert.equal(await scalar(admin,"select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='j11_private' and exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x where x.grantee=0 and x.privilege_type='EXECUTE')"),0);
    assert.equal(await scalar(admin,"select rolcanlogin from pg_roles where rolname='j11_owner'"),false);
   });
-  await test('B17 restart durable receipts, intents, audit, no replay reset',async()=>{
+  await test('B18 restart durable receipts, intents, audit, no replay reset',async()=>{
    const tables=['events','intents','deliveries','attempts','fake_receipts','audit','consent_fixtures'];
    const counts=await Promise.all(tables.map(t=>count(t)));
    const restored=await restart();opened.length=0;
    assert.deepEqual(await Promise.all(tables.map(t=>count(t,restored))),counts);
    const fresh=await c('j11_dispatcher');assert.equal(await accept(openIntent,fresh),'SIMULATED_ACCEPTED');assert.equal(await count('fake_receipts',restored),counts[4]);
   });
-  assert.equal(checks.length,17);console.log('J11_D1B_RESULT '+JSON.stringify({passed:checks.length,total:17,concurrentCalls:100}));
+  assert.equal(checks.length,18);console.log('J11_D1B_RESULT '+JSON.stringify({passed:checks.length,total:18,concurrentCalls:100,distinctConnections:100}));
  }finally{
   for(const db of opened)await close(db);
   if(process.env.J11_EVIDENCE)writeFileSync(process.env.J11_EVIDENCE,JSON.stringify({sha:process.env.GITHUB_SHA,checks,scope:'LAB'},null,2));
