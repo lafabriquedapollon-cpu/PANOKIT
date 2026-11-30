@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomBytes,createHash,randomInt,createHmac} from 'node:crypto';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync,cpSync,renameSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
@@ -221,7 +221,34 @@ try{
   assert.equal((await acknowledgeLabVisual(input2,otherSession,manifest2,adapter,archiveBytes)).status,'lab_visual_acknowledged');
   const {qualifyJ11}=await import('./notification-outbox-tests.mjs');
   await qualifyJ11({admin,boot,connect,close,scalar,denied,login,pickupReceipt,secondReceipt,sessionHash:hashToken(session),secondSessionHash:hashToken(otherSession),archiveBytes,archiveDigest,
-   restart:async()=>{for(const c of [...clients])await close(c);await pg.stop();started=false;await pg.start();started=true;admin=await connect('postgres',pw);return admin;}});
+   restoreSnapshot:async()=>{
+    assert.equal(process.env.J11_DISPOSABLE_PG17,'YES');assert.equal(process.env.CI,'true');
+    const snapshotRoot=mkdtempSync(join(tmpdir(),'panokit-j11-fixture-restore-'));
+    const snapshot=join(snapshotRoot,'snapshot'),original=join(snapshotRoot,'original');
+    const manifest=root=>{
+     const files=[];
+     const walk=(base,rel='')=>{
+      for(const entry of readdirSync(base,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+       const full=join(base,entry.name),key=rel?rel+'/'+entry.name:entry.name;
+       if(entry.isDirectory())walk(full,key);
+       else {assert.ok(entry.isFile(),'fixture cluster must be self-contained');files.push([key,createHash('sha256').update(readFileSync(full)).digest('hex')]);}
+      }
+     };
+     walk(root);return files;
+    };
+    try{
+     for(const c of [...clients])await close(c);await pg.stop();started=false;
+     const before=manifest(dir);assert.ok(before.length>0);
+     cpSync(dir,snapshot,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
+     assert.deepEqual(manifest(snapshot),before);
+     renameSync(dir,original); // original is retained separately; restart cannot use it.
+     cpSync(snapshot,dir,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
+     assert.deepEqual(manifest(dir),before);
+     const manifestDigest=createHash('sha256').update(JSON.stringify(before)).digest('hex');
+     await pg.start();started=true;admin=await connect('postgres',pw);
+     return {db:admin,files:before.length,manifestDigest};
+    }finally{rmSync(snapshotRoot,{recursive:true,force:true});}
+   }});
  }else{
  if(process.env.J10_COMPOSE_J07==='YES'){
   assert.equal(process.env.CI,'true');assert.equal(process.env.J10_DISPOSABLE_PG17,'YES');
