@@ -48,7 +48,7 @@ function valid(from:string,to:string){
  const d=(x:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(x)||x<"2000-01-01"||x>"2100-01-01")return NaN;const t=Date.parse(x+"T00:00:00Z");return Number.isFinite(t)&&iso(new Date(t))===x?t:NaN};
  const days=(d(to)-d(from))/86400000;return days>=1&&days<=31;
 }
-function money(x:string|null,na:string){if(x===null)return na;const n=BigInt(x);return (n/100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,"\u202f")+","+(n%100n).toString().padStart(2,"0")+" MAD"}
+function money(x:string|null,na:string){if(x===null)return na;const n=BigInt(x);return (n/BigInt(100)).toString().replace(/\B(?=(\d{3})+(?!\d))/g,"\u202f")+","+(n%BigInt(100)).toString().padStart(2,"0")+" MAD"}
 export function Adm01Lab(){
  const [lang,setLang]=useState<Lang>("fr"),w=words[lang];
  const [period,setPeriod]=useState(initialPeriod),[draft,setDraft]=useState(initialPeriod);
