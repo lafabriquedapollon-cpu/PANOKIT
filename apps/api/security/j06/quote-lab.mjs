@@ -210,6 +210,19 @@ try{
   assert.equal(await consentCount(),2);
   assert.equal(await scalar(admin,"select locale from j06_private.guest_visual_consents where receipt_id=$1",[deliveryReceipt]),'ar');
  });
+ if(process.env.J11_DISPOSABLE_PG17==='YES'){
+  assert.equal(process.env.CI,'true');assert.notEqual(process.env.J10_COMPOSE_J07,'YES');assert.ok(!process.env.J08_D2_REACT_ORIGIN);
+  const lease2=await issueGuest(request,otherSession);
+  assert.equal(lease2.status,'lab_lease');
+  const admitted2=await admit(lease2.leaseToken,guest,adapter,otherSession);assert.equal(admitted2.status,'lab_guest_admitted');
+  const secondReceipt=admitted2.receiptId;
+  const input2={...configuredInput,leaseToken:lease2.leaseToken,receiptId:secondReceipt};
+  const manifest2={...configuredManifest,receiptId:secondReceipt};
+  assert.equal((await acknowledgeLabVisual(input2,otherSession,manifest2,adapter,archiveBytes)).status,'lab_visual_acknowledged');
+  const {qualifyJ11}=await import('./notification-outbox-tests.mjs');
+  await qualifyJ11({admin,boot,connect,close,scalar,denied,login,pickupReceipt,secondReceipt,sessionHash:hashToken(session),secondSessionHash:hashToken(otherSession),archiveBytes,archiveDigest,
+   restart:async()=>{for(const c of [...clients])await close(c);await pg.stop();started=false;await pg.start();started=true;admin=await connect('postgres',pw);return admin;}});
+ }else{
  if(process.env.J10_COMPOSE_J07==='YES'){
   assert.equal(process.env.CI,'true');assert.equal(process.env.J10_DISPOSABLE_PG17,'YES');
   const {qualifyIntegrated}=await import('./commercial-integrated-tests.mjs');
@@ -966,4 +979,5 @@ try{
  assert.equal(gPassed,8);console.log('J07_D1B_RESULT '+JSON.stringify({passed:gPassed,failed:0,notRun:0}));
  assert.equal(cPassed,8);console.log('J06_C_RESULT '+JSON.stringify({passed:cPassed,failed:0,notRun:0}));
  assert.equal(passed,16);console.log('J06_B_RESULT '+JSON.stringify({passed,failed:0,notRun:0}));
+ }
 }finally{if(listener)await listener.close();for(const c of [...clients])await close(c);if(started)await pg.stop();rmSync(dir,{recursive:true,force:true});console.log('J06_B_CLEANUP PASS');}
