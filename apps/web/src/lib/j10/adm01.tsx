@@ -78,7 +78,7 @@ export function Adm01Lab(){
  const langControl=<div className="adm-lang" aria-label="Language">{(["fr","ar"] as const).map(x=><button key={x} type="button" aria-pressed={lang===x} onClick={()=>setLang(x)}>{x.toUpperCase()}</button>)}</div>;
  const nav=(mobile:boolean)=><nav aria-label={lang==="fr"?"Navigation commerciale":"التنقل التجاري"} className={mobile?"adm-bottom":"adm-nav"}>{navIcons.map((I,i)=><button key={i} type="button" disabled={i!==0} aria-current={i===0?"page":undefined} onClick={()=>window.scrollTo({top:0})}><I aria-hidden size={21}/><span>{(mobile?w.short:w.nav)[i]}</span>{i!==0&&!mobile&&<LockKeyhole aria-hidden size={13}/>}</button>)}</nav>;
  const brand=<div className="adm-brand" aria-label="PANOKIT"><span>PANOKIT</span><i aria-hidden/></div>;
- const renderOrder=(o:Order)=>[<bdi dir="ltr" className="adm-id">{o.id}</bdi>,<span>{w.masked}</span>,<bdi dir="ltr">{money(o.acceptedMinor,w.na)}</bdi>,<bdi dir="ltr">{money(o.simulatedPaidMinor,w.na)}</bdi>,<span>{w.unknownStatus}</span>];
+ const renderOrder=(o:Order)=>[<bdi key="id" dir="ltr" className="adm-id">{o.id}</bdi>,<span key="contact">{w.masked}</span>,<bdi key="accepted" dir="ltr">{money(o.acceptedMinor,w.na)}</bdi>,<bdi key="paid" dir="ltr">{money(o.simulatedPaidMinor,w.na)}</bdi>,<span key="status">{w.unknownStatus}</span>];
  return <div className="adm01" lang={lang} dir={lang==="ar"?"rtl":"ltr"} data-testid="adm01" data-stage={state}>
   <aside className="adm-sidebar">{brand}<small>{w.office}</small>{nav(false)}<div className="adm-sidefoot"><strong>LAB</strong><h3>{w.guard}</h3><p>{w.guardSub}</p></div></aside>
   <div className="adm-mobilebrand">{brand}{langControl}</div>
