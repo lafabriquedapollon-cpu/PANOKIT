@@ -4,21 +4,53 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {startNotificationBroker} from './notification-ui-broker.mjs';
+import {qualifyBrokerHardening} from './notification-broker-hardening-tests.mjs';
+import {renderView} from './notification-ui-lab.mjs';
 export async function qualifyUi({admin,connect,close,scalar,denied,creds,actor,a,caseA,pickupReceipt,sessionHash,archiveBytes,archiveDigest,worker,pay,fault,claimFor,consent,invite,tx,drain}){
  assert.equal(process.env.J11_UI_LAB,'YES');
  const {chromium}=createRequire(process.env.J11_PLAYWRIGHT+'/package.json')('playwright');
  const out=join(dirname(process.env.J11_EVIDENCE),'ui');mkdirSync(out,{recursive:true});
  const checks=[],captures=[],matrix=[];
  const check=(name,ok)=>{checks.push({name,pass:!!ok});assert.ok(ok,name);};
+ // Focused presentation regressions: no invented BAT version or inapplicable fallback copy.
+ for(const lang of ['fr','ar']){
+  const bat=lang==='fr'?'BAT':'التصميم',sms=lang==='fr'?'SMS de secours':'رسالة نصية بديلة';
+  const event={ref:'NTF-0123456789AB',type:'payment.simulated.v1',recipient:'admin',state:'DELIVERY_UNKNOWN',channel:'INTERNAL',version:0,occurredAt:'2026-01-01T00:00:00Z',lastAttempt:null,correlation:'COR-0123456789AB'};
+  const render=patch=>renderView('adm',lang,{rows:[{...event,...patch}]}).html;
+  for(const channel of ['INTERNAL','SMS_FAKE','WHATSAPP_FAKE']){
+   const html=render({channel});
+   check('r1-'+lang+'-'+channel+'-payment-no-bat',!html.includes(bat+' v0'));
+   check('r1-'+lang+'-'+channel+'-unknown-copy',html.includes(sms)===(channel==='WHATSAPP_FAKE'));
+  }
+  check('r1-'+lang+'-payment-nonzero-no-bat',!render({version:9}).includes(bat+' v9'));
+  check('r1-'+lang+'-bat-version',render({type:'bat.action.required.v1',version:3}).includes(bat+' v3'));
+  check('r1-'+lang+'-bat-zero-omitted',!render({type:'bat.action.required.v1'}).includes(bat+' v0'));
+  check('r1-'+lang+'-workshop-zero-omitted',!renderView('workshop',lang,{rows:[{ref:'DOS-0123456789AB',state:'review',version:0,decision:null,manufacturable:false}]}).html.includes(bat+' v0'));
+ }
  const bindings={adm:{sqlRole:'j11_reader_admin',args:[null,null,null,actor]},client:{sqlRole:'j11_reader_a',args:[pickupReceipt,sessionHash,null,null]},workshop:{sqlRole:'j11_reader_workshop',args:[null,null,null,null]}};
  const bindVersion=v=>({...bindings.client,args:[pickupReceipt,sessionHash,v,null]});
- const read=async b=>{
+ const read=async(b,signal)=>{
   if(b.broken)throw Error('fixture unavailable');
+  signal?.throwIfAborted();
   const c=await connect(b.sqlRole,creds[b.sqlRole]);
-  try{return await scalar(c,'select j11_private.ui_read($1,$2,$3,$4)',b.args);}finally{await close(c);}
+  let closing;
+  const end=()=>closing??=Promise.resolve().then(()=>close(c));
+  const abort=()=>{void end().catch(()=>{});};
+  signal?.addEventListener('abort',abort,{once:true});
+  try{signal?.throwIfAborted();return await scalar(c,'select j11_private.ui_read($1,$2,$3,$4)',b.args);}
+  finally{signal?.removeEventListener('abort',abort);await end();}
  };
  let hold=null;
- const brokerRead=async b=>{const v=await read(b);if(hold&&hold.role===b.sqlRole){const h=hold;hold=null;h.enter();await h.wait;}return v;};
+ const brokerRead=async(b,signal)=>{
+  const v=await read(b,signal);
+  if(hold&&hold.role===b.sqlRole){
+   const h=hold;hold=null;h.enter();
+   let stop;
+   try{await Promise.race([h.wait,new Promise((_,reject)=>{stop=()=>reject(Error('stopped'));signal.addEventListener('abort',stop,{once:true});if(signal.aborted)stop();})]);}
+   finally{signal.removeEventListener('abort',stop);}
+  }
+  return v;
+ };
  const rules=[['OUTPUT','-o','lo','-p','tcp','-d','127.0.0.1','--dport','39191','-j','ACCEPT'],['OUTPUT','-o','lo','-p','tcp','-s','127.0.0.1','--sport','39191','-m','conntrack','--ctstate','ESTABLISHED','-j','ACCEPT']];
  const rule=(op,r)=>execFileSync('sudo',['-n','iptables',op,...r],{stdio:'pipe'});
  let broker,browser,installed=0;
@@ -45,12 +77,13 @@ export async function qualifyUi({admin,connect,close,scalar,denied,creds,actor,a
     return {state:body.dataset.state,width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth+1,lang:document.documentElement.lang,dir:document.documentElement.dir,h1:q('h1').length,guard:q('.guard').length,
      closed:!q('.kpis,.rows,.detail,.timeline,nav,.ref').length,selected:!detail||(!!selected&&selected.textContent.includes(detail.dataset.detail)),
      mobileDetail:innerWidth>760||!detail||detail.getBoundingClientRect().top<q('.rows')[0].getBoundingClientRect().top,
+     mobileJournal:innerWidth>760||q('.rows').every(e=>{const last=e.lastElementChild;return getComputedStyle(e).overflowY==='visible'&&e.scrollHeight<=e.clientHeight+1&&(!last||last.getBoundingClientRect().bottom<=e.getBoundingClientRect().bottom+1);}),
      buttons:q('button,select').filter(e=>e.getBoundingClientRect().width>0).every(e=>e.getBoundingClientRect().height>=44),
      disabled:q('button:disabled').length,body:body.innerText,storage:localStorage.length+sessionStorage.length,cookie:document.cookie};
    });
    const key=role+'-'+expected+'-'+lang+'-'+width;
    const closed=['denied','loading','unavailable'].includes(expected);
-   check(key+'/layout',!m.overflow&&m.lang===lang&&m.dir===(lang==='ar'?'rtl':'ltr')&&m.h1===1&&m.guard===1&&m.selected&&m.mobileDetail&&m.buttons);
+   check(key+'/layout',!m.overflow&&m.lang===lang&&m.dir===(lang==='ar'?'rtl':'ltr')&&m.h1===1&&m.guard===1&&m.selected&&m.mobileDetail&&m.mobileJournal&&m.buttons);
    check(key+'/privacy',m.storage===0&&!m.cookie.includes('panokit_j11_lab')&&(!closed||m.closed)&&(!closed||!/(NTF|DOS|COR)-[A-F0-9]{12}/.test(m.body))&&(role!=='client'||!/NTF-|COR-|WhatsApp|واتساب|réconciliation|المطابقة/.test(m.body))&&(role!=='workshop'||!/Registre commercial|السجل التجاري|WhatsApp|واتساب|MAD|NTF-|COR-/.test(m.body)));
    check(key+'/guard',!['adm','workshop'].includes(role)||closed||expected==='empty'||m.disabled>=1);
    matrix.push({key,width,lang,role,state:expected,passed:true});
@@ -75,6 +108,7 @@ export async function qualifyUi({admin,connect,close,scalar,denied,creds,actor,a
  try{
   await admin.query(readFileSync(new URL('./notification-ui-projection-lab.sql',import.meta.url),'utf8'));
   for(const r of rules){rule('-I',r);installed++;}
+  await qualifyBrokerHardening(check);
   broker=await startNotificationBroker(brokerRead);
   browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking']});
   // Fresh state sources are real J08/J10 functions plus the existing D1C worker.
