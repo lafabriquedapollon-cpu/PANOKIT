@@ -31,12 +31,12 @@ export async function confineWorkerNetwork(){
   assert.equal(await get(hp),200);assert.match(await tcp(sp),/^220 LAB/);assert.deepEqual(await dns(dp),['127.0.0.1']);
   const before={...hits};
   // Only this freshly created namespace is changed. No host firewall mutation.
-  sudo('iptables','-A','OUTPUT','-m','conntrack','--ctstate','ESTABLISHED,RELATED','-j','ACCEPT');
-  sudo('iptables','-A','OUTPUT','-o','lo','-p','tcp','--dport','55450','-j','ACCEPT');
+  sudo('iptables','-A','OUTPUT','-o','lo','-p','tcp','-d','127.0.0.1','--dport','55450','-j','ACCEPT');
+  sudo('iptables','-A','OUTPUT','-o','lo','-p','tcp','-s','127.0.0.1','--sport','55450','-m','conntrack','--ctstate','ESTABLISHED','-j','ACCEPT');
   sudo('iptables','-A','OUTPUT','-j','REJECT');sudo('ip6tables','-A','OUTPUT','-j','REJECT');
   // New connections to all local witnesses must fail; nothing leaves the namespace.
   await assert.rejects(()=>get(hp));await assert.rejects(()=>tcp(sp));await assert.rejects(()=>dns(dp));
   assert.deepEqual(hits,before);
-  return {namespaceIsolated:true,onlyLoopback:true,defaultRoutes:0,positive:['HTTP','SMTP','DNS'],blocked:['HTTP','SMTP','DNS'],witnessHitsUnchanged:true,postgresPort:55450};
+  return {namespaceIsolated:true,onlyLoopback:true,defaultRoutes:0,positive:['HTTP','SMTP','DNS'],blocked:['HTTP','SMTP','DNS'],witnessHitsUnchanged:true,postgresOnlyRules:true,postgresPort:55450};
  }finally{d.close();await Promise.all([stop(h),stop(s)]);}
 }

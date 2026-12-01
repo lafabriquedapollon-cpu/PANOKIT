@@ -190,7 +190,54 @@ export async function qualifyWorker({admin:initialAdmin,connect,close,scalar,den
    assert.equal(await scalar(admin,"select count(*)::int from j11_private.intents where state in ('PENDING','CLAIMED','RETRY_WAIT')"),0);
    assert.equal(await scalar(admin,"select count(*)::int from j11_private.fake_receipts where intent_id=any($1)",[ids]),64);
   });
-  await test('C18 global invariants, no duplicate accept, no worker token exposed, closed bounded batch',async()=>{
+  await test('C18 actual lock timeout during final guard, worker reconciles uncommitted attempt',async()=>{
+   const id=await pay();
+   // Hold the authorized recipient fixture while the claim is free. The DB finish must time out.
+   await admin.query('begin');
+   try{
+    await admin.query('select 1 from j11_private.consent_fixtures where receipt_id=$1 and recipient_ref=$2 for update',[pickupReceipt,actor]);
+    let timeoutSeen=false;
+    const observed=createWorkerLab(async()=>{const c=await open();await c.query("set lock_timeout='100ms'");return {...c,query:async(q,args)=>{try{return await c.query(q,args);}catch(e){if(q.includes('finish_claim')&&e.code==='55P03')timeoutSeen=true;throw e;}}};});
+    assert.deepEqual(await observed.tick(),{status:'reconciled',state:'CLAIMED'});assert.equal(timeoutSeen,true);
+    assert.equal(await receipts(id),0);assert.equal((await attempts(id)).length,0);
+   }finally{await admin.query('rollback');}
+   await expireLease(id);assert.equal(await worker.finish(await claimFor(id)),'SIMULATED_ACCEPTED');assert.equal(await receipts(id),1);
+  });
+  await test('C19 actual deadlock detected and rolled back, no duplicate receipt',async()=>{
+   const id=await pay(),k=await claimFor(id),eid=await scalar(admin,'select event_id from j11_private.intents where intent_id=$1',[id]);
+   await withDb('j11_worker',pw,async c=>{
+    const pid=await scalar(c,'select pg_backend_pid()');
+    await admin.query('begin');let pending;
+    try{
+     await admin.query("set local deadlock_timeout='100ms'");
+     await admin.query('select 1 from j11_private.consent_fixtures where receipt_id=$1 and recipient_ref=$2 for update',[pickupReceipt,actor]);
+     pending=scalar(c,'select j11_private.finish_claim($1,$2,$3)',[id,k.fence,k.token]).then(value=>({value}),e=>({code:e.code}));
+     let blocked=false;for(let n=0;n<100;n++){await admin.query('select pg_stat_clear_snapshot()');if(await scalar(admin,"select coalesce((select wait_event_type='Lock' from pg_stat_activity where pid=$1),false)",[pid])){blocked=true;break;}await new Promise(r=>setTimeout(r,20));}
+     assert.equal(blocked,true);
+     // Invert lock order only in the privileged fault injector to force the cycle.
+     let adminCode=null;try{await admin.query('select 1 from j11_private.events where event_id=$1 for update',[eid]);}catch(e){adminCode=e.code;}
+     await admin.query('rollback');const result=await pending;
+     assert.ok(adminCode==='40P01'||result.code==='40P01');
+     if(result.code==='40P01'){assert.equal(await receipts(id),0);assert.equal(await worker.reconcile(k),'CLAIMED');await expireLease(id);assert.equal(await worker.finish(await claimFor(id)),'SIMULATED_ACCEPTED');}
+     else assert.equal(result.value,'SIMULATED_ACCEPTED');
+     assert.equal(await receipts(id),1);assert.equal((await attempts(id)).length,1);
+    }finally{await admin.query('rollback');if(pending)await pending;}
+   });
+  });
+  await test('C20 concurrent producers preserve global/per-receipt caps and all source events',async()=>{
+   await drain();const before=await scalar(admin,'select count(*)::int from j11_private.events');
+   const oldSuppressed=await scalar(admin,"select count(*)::int from j11_private.audit where reason='QUEUE_LIMIT'");
+   const start=performance.now();
+   const ids=await Promise.all(Array.from({length:72},(_,i)=>pay(i%2===0?orderA:orderB)));
+   assert.equal(new Set(ids).size,72);assert.equal(await scalar(admin,'select count(*)::int from j11_private.events'),before+72);
+   assert.equal(await scalar(admin,"select count(*)::int from j11_private.intents where state in ('PENDING','CLAIMED','RETRY_WAIT')"),64);
+   const counts=(await admin.query("select count(*)::int as n from j11_private.intents i join j11_private.events e using(event_id) where i.state in ('PENDING','CLAIMED','RETRY_WAIT') group by e.receipt_id")).rows;
+   assert.equal(counts.length,2);assert.ok(counts.every(r=>r.n<=40));
+   assert.equal(await scalar(admin,"select count(*)::int from j11_private.audit where reason='QUEUE_LIMIT'"),oldSuppressed+8);
+   measure.concurrentAdmission={events:72,admitted:64,suppressed:8,elapsedMs:Math.round(performance.now()-start)};
+   await drain();assert.equal(await scalar(admin,"select count(*)::int from j11_private.fake_receipts where intent_id=any($1)",[ids]),64);
+  });
+  await test('C21 global invariants, no duplicate accept, no worker token exposed, closed bounded batch',async()=>{
    assert.equal(await scalar(admin,"select count(*)::int from (select intent_id from j11_private.attempts where outcome='ACCEPTED' group by intent_id having count(*)>1)x"),0);
    assert.equal(await scalar(admin,"select count(*)::int from j11_private.intents i where attempt_count<>(select count(*) from j11_private.attempts a where a.intent_id=i.intent_id)"),0);
    assert.equal(await scalar(admin,"select count(*)::int from j11_private.intents i where (state='SIMULATED_ACCEPTED')<>exists(select 1 from j11_private.fake_receipts f where f.intent_id=i.intent_id)"),0);
@@ -198,6 +245,6 @@ export async function qualifyWorker({admin:initialAdmin,connect,close,scalar,den
    await withDb('j11_reader_admin',creds.j11_reader_admin,async c=>{const rows=(await c.query('select * from j11_private.read_mine()')).rows;assert.ok(rows.length<=100);for(const r of rows)assert.deepEqual(Object.keys(r).sort(),['event_type','intent_id','state']);});
    await assert.rejects(()=>worker.batch(65));assert.deepEqual(await worker.batch(1),[{status:'idle'}]);
   });
-  assert.equal(checks.length,18);console.log('J11_D1C_RESULT '+JSON.stringify({passed:checks.length,total:18,network:networkProof,measure}));
+  assert.equal(checks.length,21);console.log('J11_D1C_RESULT '+JSON.stringify({passed:checks.length,total:21,network:networkProof,measure}));
  }finally{for(const c of [...opened])await end(c);if(process.env.J11_EVIDENCE)writeFileSync(join(dirname(process.env.J11_EVIDENCE),'worker-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks,network:networkProof,measure,scope:'LAB'},null,2));}
 }

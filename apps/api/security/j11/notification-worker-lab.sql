@@ -34,6 +34,7 @@ ALTER TABLE j11_private.audit ADD CONSTRAINT audit_reason_check CHECK(reason IN 
 UPDATE j11_private.intents i SET active_channel=d.channel,attempt_count=CASE WHEN i.state='SIMULATED_ACCEPTED' THEN 1 ELSE 0 END
  FROM j11_private.deliveries d WHERE d.intent_id=i.intent_id;
 CREATE INDEX worker_ready ON j11_private.intents(ready_at,intent_id) WHERE state IN ('PENDING','RETRY_WAIT','CLAIMED');
+CREATE UNIQUE INDEX worker_one_active_channel ON j11_private.deliveries(intent_id) WHERE state IN ('PENDING','RETRY_WAIT','CLAIMED');
 CREATE TABLE j11_private.queue_gate(singleton boolean PRIMARY KEY CHECK(singleton),revision bigint NOT NULL DEFAULT 0);
 INSERT INTO j11_private.queue_gate VALUES(true,0);
 -- Faults are installed by the disposable test owner only, never by the worker.
@@ -189,7 +190,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,j11_private AS $$
 DECLARE i j11_private.intents%ROWTYPE;
 BEGIN
  PERFORM j11_private.worker_guard();
- SELECT * INTO i FROM j11_private.intents WHERE intent_id=p_intent;
+ SELECT * INTO i FROM j11_private.intents WHERE intent_id=p_intent FOR SHARE;
  IF NOT FOUND OR p_fence IS NULL OR p_token IS NULL OR i.fence<>p_fence OR i.lease_token IS DISTINCT FROM p_token THEN RETURN 'denied'; END IF;
  IF EXISTS(SELECT 1 FROM j11_private.fake_receipts WHERE intent_id=p_intent) THEN
   IF i.state<>'SIMULATED_ACCEPTED' THEN RAISE EXCEPTION 'receipt state invariant' USING ERRCODE='23514'; END IF;
