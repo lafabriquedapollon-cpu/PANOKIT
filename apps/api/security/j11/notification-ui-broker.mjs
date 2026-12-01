@@ -20,7 +20,7 @@ export async function startNotificationBroker(read){
  if(!allowed())throw Error('LAB only');
  const sessions=new Map(),busy=new Map(),host='127.0.0.1:39191';let closed=false;
  const maxSessions=32,readBudgetMs=5000;
- const purge=()=>{const now=Date.now();for(const [id,s] of sessions)if(s.expires<=now){sessions.delete(id);busy.get(id)?.abort();}};
+ const purge=()=>{const now=performance.now();for(const [id,s] of sessions)if(s.expires<=now){sessions.delete(id);busy.get(id)?.abort();}};
 
  const assets={'/j11-lab/ui.mjs':['application/javascript; charset=utf-8',readFileSync(new URL('./notification-ui-lab.mjs',import.meta.url))],'/j11-lab/style.css':['text/css; charset=utf-8',readFileSync(new URL('./notification-ui-lab.css',import.meta.url))]};
  const send=(res,status,body,type='application/json; charset=utf-8')=>{res.writeHead(status,{...headers,'content-type':type});res.end(type.startsWith('application/json')?JSON.stringify(body):body)};
@@ -36,13 +36,15 @@ export async function startNotificationBroker(read){
    const route=/^\/j11-lab\/data\/(adm|client|workshop)$/.exec(req.url??'');if(!route)return fail(res,403);
    if(hc('cookie')!==1)return fail(res,403);
    const m=/^panokit_j11_lab=([a-f0-9]{64})$/.exec(req.headers.cookie??'');if(!m)return fail(res,403);
-   const id=m[1],s=sessions.get(id),live=()=>allowed()&&!closed&&sessions.get(id)===s&&s.expires>Date.now();
+   const id=m[1],s=sessions.get(id),live=()=>allowed()&&!closed&&sessions.get(id)===s&&s.expires>performance.now();
    if(!s||!live()||s.role!==route[1])return fail(res,403);
    if(busy.has(id)||busy.size>=maxSessions)return fail(res,503);
    const controller=new AbortController(),signal=controller.signal,deadline=performance.now()+readBudgetMs;
    busy.set(id,controller);
    const timer=setTimeout(()=>controller.abort(),readBudgetMs);
-   const expiry=setTimeout(()=>controller.abort(),Math.max(0,s.expires-Date.now()));
+   // Expiry must invalidate the session before cancellation, even at a timer boundary.
+   // A monotonic clock prevents wall-clock adjustments from extending the TTL.
+   const expiry=setTimeout(()=>{sessions.delete(id);controller.abort();},Math.max(0,Math.ceil(s.expires-performance.now())));
    const disconnect=()=>controller.abort();
    res.once('close',disconnect);
    const check=()=>{if(!live()||performance.now()>=deadline)controller.abort();signal.throwIfAborted();};
@@ -73,6 +75,6 @@ export async function startNotificationBroker(read){
  return {baseUrl:'http://'+host,issue(role,binding,ttl=300000){
   if(!allowed()||closed||!roles.includes(role)||!Number.isInteger(ttl)||ttl<1||ttl>300000)throw Error('denied');
   purge();if(sessions.size>=maxSessions)throw Error('denied');
-  const id=randomBytes(32).toString('hex');sessions.set(id,{role,binding:Object.freeze({...binding}),expires:Date.now()+ttl});return id;
+  const id=randomBytes(32).toString('hex');sessions.set(id,{role,binding:Object.freeze({...binding}),expires:performance.now()+ttl});return id;
  },revoke(id){sessions.delete(id);busy.get(id)?.abort();},async close(){closed=true;sessions.clear();for(const c of busy.values())c.abort();server.closeAllConnections();await new Promise((ok,bad)=>server.close(e=>e?bad(e):ok()));}};
 }

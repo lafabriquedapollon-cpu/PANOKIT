@@ -73,6 +73,17 @@ async function qualifyBrokerExtended(check){
   await Promise.race([entered.wait,sleep(1000).then(()=>{throw Error('expiry reader did not enter');})]);
   check('d2-expiry-in-flight-denied',(await expiring).status===403);
   check('d2-expiry-in-flight-cancelled',aborted);
+  // A frozen wall clock deterministically reproduces the old timer/TTL disagreement.
+  const wallNow=Date.now,clockEntered=gate();let clockCancelled=false;
+  reader=async(b,s)=>{clockEntered.release();await new Promise((_,reject)=>{const stop=()=>{clockCancelled=true;reject(Error('aborted'));};if(s.aborted)stop();else s.addEventListener('abort',stop,{once:true});});};
+  try{
+   const frozen=wallNow();Date.now=()=>frozen;
+   const clockSid=broker.issue('adm',{},500),clockReq=track(req(clockSid));
+   await Promise.race([clockEntered.wait,sleep(400).then(()=>{throw Error('clock probe did not enter');})]);
+   const clockRes=await clockReq;
+   check('d2-expiry-wall-clock-independent',clockRes.status===403&&clockCancelled&&Object.keys(await clockRes.json()).sort().join('|')==='manufacturable|scope|status');
+   check('d2-expired-clock-cookie-denied',(await req(clockSid)).status===403);
+  }finally{Date.now=wallNow;}
   const ids=Array.from({length:32},()=>broker.issue('adm',{}));
   let active=0,peak=0;const all=gate(),released=gate();cleanups.push(released.release);
   reader=async()=>{active++;peak=Math.max(peak,active);if(active===32)all.release();try{await released.wait;return empty;}finally{active--;}};
