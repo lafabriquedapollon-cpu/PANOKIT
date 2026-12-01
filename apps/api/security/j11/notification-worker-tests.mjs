@@ -246,5 +246,9 @@ export async function qualifyWorker({admin:initialAdmin,connect,close,scalar,den
    await assert.rejects(()=>worker.batch(65));assert.deepEqual(await worker.batch(1),[{status:'idle'}]);
   });
   assert.equal(checks.length,21);console.log('J11_D1C_RESULT '+JSON.stringify({passed:checks.length,total:21,network:networkProof,measure}));
+  if(process.env.J11_UI_LAB==='YES'){
+   const {qualifyUi}=await import('./notification-ui-tests.mjs');
+   await qualifyUi({admin,connect,close,scalar,denied,creds,actor,a,caseA,pickupReceipt,sessionHash,archiveBytes,archiveDigest,worker,pay,fault,claimFor,consent,invite,tx,drain});
+  }
  }finally{for(const c of [...opened])await end(c);if(process.env.J11_EVIDENCE)writeFileSync(join(dirname(process.env.J11_EVIDENCE),'worker-report.json'),JSON.stringify({sha:process.env.GITHUB_SHA,checks,network:networkProof,measure,scope:'LAB'},null,2));}
 }

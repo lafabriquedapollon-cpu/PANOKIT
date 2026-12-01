@@ -1,4 +1,4 @@
-name: J11 D1B/C transactional outbox and resilient worker PG17 LAB (no deploy)
+name: J11 D1B/C/D integrated notifications PG17 browser LAB (no deploy)
 on:
   push:
     branches: [main, feature/j11-notifications-lab-20261130]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   outbox:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -31,10 +31,21 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22.16.0"
+      - name: Install pinned Playwright before network confinement
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/j11-browser"
+          cp apps/api/security/sec01-compose/browser.package-lock.json "$RUNNER_TEMP/j11-browser/package-lock.json"
+          cd "$RUNNER_TEMP/j11-browser"
+          printf '%s\n' '{"name":"panokit-browser-lab","version":"0.0.0","private":true,"dependencies":{"playwright":"1.65.1"}}' > package.json
+          echo '089dd64d2f709c5ac17b105afb5d1ef79c2af98d6a9afe597955b431d9b90c28  package-lock.json' | sha256sum -c -
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/playwright install chromium
       - name: Run dedicated disposable PostgreSQL fixture
         env:
           J11_DISPOSABLE_PG17: "YES"
           J11_WORKER_LAB: "YES"
+          J11_UI_LAB: "YES"
         run: |
           set -euo pipefail
           test "$(id -u)" -ne 0
@@ -45,6 +56,7 @@ jobs:
           export J11_ENGINE="$GITHUB_WORKSPACE/apps/api/dist/j11/notification-engine-lab.js"
           mkdir -m 700 "$RUNNER_TEMP/j11-pg" "$RUNNER_TEMP/j11-proof"
           export J11_EVIDENCE="$RUNNER_TEMP/j11-proof/report.json"
+          export J11_PLAYWRIGHT="$RUNNER_TEMP/j11-browser"
           cp apps/api/security/j03/industrial-lab.sql apps/api/security/j06/* apps/api/security/j10/commercial-security-lab.sql apps/api/security/j10/commercial-ledger-lab.sql apps/api/security/j10/commercial-integrated-lab.sql apps/api/security/j11/* "$RUNNER_TEMP/j11-pg/"
           cp apps/api/security/sec01-compose/package-lock.json "$RUNNER_TEMP/j11-pg/"
           cd "$RUNNER_TEMP/j11-pg"
@@ -60,15 +72,15 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
           # Dependencies are installed before entering the isolated network namespace.
           export J11_HOST_NETNS="$(readlink /proc/self/ns/net)"
-          sudo --preserve-env=CI,GITHUB_SHA,J03_ADMISSION,J06_ENGINE,J06_PORT,J06_HTTP,J11_ENGINE,J11_EVIDENCE,J11_DISPOSABLE_PG17,J11_WORKER_LAB,J11_HOST_NETNS unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u "$1" --preserve-environment -- "$2" quote-lab.mjs --disposable-lab' _ "$(id -un)" "$(command -v node)"
+          sudo --preserve-env=CI,GITHUB_SHA,J03_ADMISSION,J06_ENGINE,J06_PORT,J06_HTTP,J11_ENGINE,J11_EVIDENCE,J11_DISPOSABLE_PG17,J11_WORKER_LAB,J11_UI_LAB,J11_PLAYWRIGHT,J11_HOST_NETNS unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u "$1" --preserve-environment -- "$2" quote-lab.mjs --disposable-lab' _ "$(id -un)" "$(command -v node)"
           cd "$RUNNER_TEMP/j11-proof"
-          sha256sum report.json worker-report.json > SHA256SUMS
+          sha256sum report.json worker-report.json ui/ui-report.json ui/*.png > SHA256SUMS
           sha256sum -c SHA256SUMS
       - name: Upload J11 isolated proof
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: j11-d1bc-pg17-evidence
+          name: j11-d1bcd-pg17-browser-evidence
           path: ${{ runner.temp }}/j11-proof
           if-no-files-found: warn
           retention-days: 30
