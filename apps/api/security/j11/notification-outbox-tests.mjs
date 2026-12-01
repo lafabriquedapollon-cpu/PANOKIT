@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-export async function qualifyJ11({admin,boot,connect,close,scalar,denied,login,pickupReceipt,secondReceipt,sessionHash,secondSessionHash,archiveBytes,archiveDigest,restoreSnapshot}){
+export async function qualifyJ11({admin,boot,connect,close,scalar,denied,login,pickupReceipt,secondReceipt,sessionHash,secondSessionHash,archiveBytes,archiveDigest,restoreSnapshot,restartWorkerDb}){
  assert.equal(process.env.CI,'true');assert.equal(process.env.J11_DISPOSABLE_PG17,'YES');
  const {normalizeEvent,routeEvent,eventIdentity}=createRequire(import.meta.url)(process.env.J11_ENGINE);
  const roles=['j04_probe','j10_probe','j10_outsider','j10_writer','j11_dispatcher','j11_reconciler','j11_fixture_manager','j11_reader_a','j11_reader_b','j11_reader_admin','j11_reader_workshop'];
@@ -12,7 +12,7 @@ export async function qualifyJ11({admin,boot,connect,close,scalar,denied,login,p
  const tx=async(db,q,args)=>{await db.query('begin isolation level serializable');try{const v=await scalar(db,q,args);await db.query('commit');return v;}catch(e){await db.query('rollback');throw e;}};
  const actor=randomUUID(),token=randomBytes(32).toString('hex'),a=randomUUID(),b=randomUUID(),w=randomUUID(),w2=randomUUID(),caseA=randomUUID(),caseB=randomUUID();
  const hex=()=>randomBytes(32).toString('hex');
- let orderA,orderB,link,openIntent,concurrencyProof=null,restoreProof=null;
+ let orderA,orderB,link,openIntent,concurrencyProof=null,restoreProof=null,restoredAdmin;
  try{
   await boot.query('create role j10_owner nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls');
   for(const role of roles){creds[role]=hex();await boot.query("create role "+role+" login password '"+creds[role]+"' nosuperuser nocreatedb nocreaterole noreplication nobypassrls");}
@@ -189,14 +189,19 @@ export async function qualifyJ11({admin,boot,connect,close,scalar,denied,login,p
     return {table:t,count:await count(t,db),digest:createHash('sha256').update(value).digest('hex')};
    }));
    const before=await evidence(admin);
-   const {db:restored,files,manifestDigest}=await restoreSnapshot();opened.length=0;
+   const {db:restored,files,manifestDigest}=await restoreSnapshot();restoredAdmin=restored;opened.length=0;
    assert.ok(Number.isInteger(files)&&files>0);assert.match(manifestDigest,/^[a-f0-9]{64}$/);
    assert.deepEqual(await evidence(restored),before);
    const fresh=await c('j11_dispatcher');assert.equal(await accept(openIntent,fresh),'SIMULATED_ACCEPTED');
    assert.deepEqual(await evidence(restored),before);
+   await close(fresh);opened.splice(opened.indexOf(fresh),1);
    restoreProof={files,manifestDigest,tablesVerified:before.length,tableDigestsMatch:true,replayDidNotMutate:true};
   });
   assert.equal(checks.length,18);console.log('J11_D1B_RESULT '+JSON.stringify({passed:checks.length,total:18,concurrency:concurrencyProof,restore:restoreProof}));
+  if(process.env.J11_WORKER_LAB==='YES'){
+   const {qualifyWorker}=await import('./notification-worker-tests.mjs');
+   await qualifyWorker({admin:restoredAdmin,connect,close,scalar,denied,login,creds,token,actor,a,caseA,orderA,orderB,pickupReceipt,sessionHash,archiveBytes,archiveDigest,restartWorkerDb});
+  }
  }finally{
   for(const db of opened)await close(db);
   if(process.env.J11_EVIDENCE)writeFileSync(process.env.J11_EVIDENCE,JSON.stringify({sha:process.env.GITHUB_SHA,checks,scope:'LAB',concurrency:concurrencyProof,restore:restoreProof},null,2));

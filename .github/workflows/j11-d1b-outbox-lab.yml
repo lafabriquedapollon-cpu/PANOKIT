@@ -1,4 +1,4 @@
-name: J11 D1B transactional outbox PG17 LAB (no deploy)
+name: J11 D1B/C transactional outbox and resilient worker PG17 LAB (no deploy)
 on:
   push:
     branches: [main, feature/j11-notifications-lab-20261130]
@@ -34,6 +34,7 @@ jobs:
       - name: Run dedicated disposable PostgreSQL fixture
         env:
           J11_DISPOSABLE_PG17: "YES"
+          J11_WORKER_LAB: "YES"
         run: |
           set -euo pipefail
           test "$(id -u)" -ne 0
@@ -57,15 +58,17 @@ jobs:
           fs.writeFileSync('package.json',JSON.stringify({name:l.name,version:l.version,private:true,dependencies:l.packages[''].dependencies}));
           JS
           npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-          node quote-lab.mjs --disposable-lab
+          # Dependencies are installed before entering the isolated network namespace.
+          export J11_HOST_NETNS="$(readlink /proc/self/ns/net)"
+          sudo --preserve-env=CI,GITHUB_SHA,J03_ADMISSION,J06_ENGINE,J06_PORT,J06_HTTP,J11_ENGINE,J11_EVIDENCE,J11_DISPOSABLE_PG17,J11_WORKER_LAB,J11_HOST_NETNS unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u "$1" --preserve-environment -- "$2" quote-lab.mjs --disposable-lab' _ "$(id -un)" "$(command -v node)"
           cd "$RUNNER_TEMP/j11-proof"
-          sha256sum report.json > SHA256SUMS
+          sha256sum report.json worker-report.json > SHA256SUMS
           sha256sum -c SHA256SUMS
       - name: Upload J11 isolated proof
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: j11-d1b-pg17-evidence
+          name: j11-d1bc-pg17-evidence
           path: ${{ runner.temp }}/j11-proof
           if-no-files-found: warn
           retention-days: 30

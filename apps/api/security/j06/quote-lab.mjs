@@ -221,6 +221,11 @@ try{
   assert.equal((await acknowledgeLabVisual(input2,otherSession,manifest2,adapter,archiveBytes)).status,'lab_visual_acknowledged');
   const {qualifyJ11}=await import('./notification-outbox-tests.mjs');
   await qualifyJ11({admin,boot,connect,close,scalar,denied,login,pickupReceipt,secondReceipt,sessionHash:hashToken(session),secondSessionHash:hashToken(otherSession),archiveBytes,archiveDigest,
+   restartWorkerDb:async(during)=>{
+    for(const c of [...clients])await close(c);await pg.stop();started=false;
+    try{await during();}finally{await pg.start();started=true;admin=await connect('postgres',pw);}
+    return admin;
+   },
    restoreSnapshot:async()=>{
     assert.equal(process.env.J11_DISPOSABLE_PG17,'YES');assert.equal(process.env.CI,'true');
     const snapshotRoot=mkdtempSync(join(tmpdir(),'panokit-j11-fixture-restore-'));
