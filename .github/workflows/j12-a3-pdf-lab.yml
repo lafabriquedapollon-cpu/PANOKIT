@@ -41,9 +41,10 @@ jobs:
           sandbox() {
             timeout --kill-after=2s 15s sudo bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /tmp --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$d/in" /input --bind "$d/out" /output --chdir /tmp -- "$@"
           }
+          chmod 711 "$d"
           chmod 755 "$d/in"
           chmod 777 "$d/out"
-          sandbox /bin/sh -ec 'test "$(id -u)" = 65534; test ! -e /home/runner; test ! -e /etc/passwd; test ! -e /mnt; test ! -w /input; test "$(ls /sys/class/net 2>/dev/null | wc -l)" = 0; test "$(ls /proc | grep -Ec "^[0-9]+$")" -le 5'
+          sandbox /bin/sh -ec 'test "$(id -u)" = 65534; test ! -e /home/runner; test ! -e /etc/passwd; test ! -e /mnt; test ! -w /input; test "$(grep -c : /proc/net/dev)" = 1; grep -q "lo:" /proc/net/dev; test "$(wc -l < /proc/net/route)" = 1; test "$(ls /proc | grep -Ec "^[0-9]+$")" -le 5'
           sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; ulimit -f 4096; exec pdftoppm -f 1 -l 1 -scale-to 128 -png /input/sample.pdf /output/preview'
           test "$(find "$d/out" -type f | wc -l)" = 1
           python3 - "$d/out/preview-1.png" <<'PY'
@@ -56,7 +57,11 @@ jobs:
           print("PNG signature and dimensions PASS")
           PY
           test "$before" = "$(sha256sum "$d/in/sample.pdf")"
-          if sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; exec pdftoppm -f 1 -l 1 -scale-to 128 -png /input/bad.pdf /output/bad'; then exit 1; fi
+          set +e
+          sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; exec pdftoppm -f 1 -l 1 -scale-to 128 -png /input/bad.pdf /output/bad'
+          rc=$?
+          set -e
+          test "$rc" = 1
           test ! -e "$d/out/bad-1.png"
           sha256sum "$d/in/sample.pdf" "$d/out/preview-1.png"
           echo PDF_SYNTHETIC_PROBE_PASS
