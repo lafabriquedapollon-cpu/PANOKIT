@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomBytes,createHash,randomInt,createHmac} from 'node:crypto';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync,cpSync,renameSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
@@ -11,7 +11,7 @@ assert.deepEqual(process.argv.slice(2),['--disposable-lab']);assert(process.getu
 const require=createRequire(import.meta.url),{PILOT_MODEL,REQUIRED_EVIDENCE,industrialDigest}=require(process.env.J03_ADMISSION),{tariffLabDigest}=require(process.env.J06_ENGINE),{persistLabQuote}=require(process.env.J06_PORT),{startQuoteHttpLab}=require(process.env.J06_HTTP);
 const {admitLabGuest,issueGuestLabLease,acknowledgeLabVisual}=require(process.env.J06_PORT.replace(/quote-pg-lab\.js$/,'quote-validity-lab.js'));
 const dir=mkdtempSync(join(tmpdir(),'panokit-j06-')),db='panokit_j03_industrial_lab',port=55450,pw=randomBytes(32).toString('hex');
-const pg=new EmbeddedPostgres({databaseDir:dir,user:'postgres',password:pw,port,authMethod:'scram-sha-256',persistent:true,postgresFlags:['-c','listen_addresses=127.0.0.1'],autoRehydrateSymlinks:true,onLog:()=>{},onError:()=>{}});
+const pg=new EmbeddedPostgres({databaseDir:dir,user:'postgres',password:pw,port,authMethod:'scram-sha-256',persistent:true,postgresFlags:['-c','listen_addresses=127.0.0.1',...(process.env.J11_DISPOSABLE_PG17==='YES'?['-c','max_connections=160']:[])],autoRehydrateSymlinks:true,onLog:()=>{},onError:()=>{}});
 const roles=['j03_editor','j03_approver','j03_revoker','j03_reader','j06_editor','j06_approver','j06_revoker','j06_runtime','j06_outsider','j08_intake','j08_issuer','j08_workshop_a','j08_workshop_b','j08_client','j08_otp_sender','j08_commercial_fixture','j08_gate_reader'],creds={},clients=new Set();let started=false,listener,passed=0,cPassed=0,gPassed=0,hPassed=0,vPassed=0,j08Passed=0,linkPassed=0,otpPassed=0,gatePassed=0,adapterPassed=0,lease,guestPickupToken,guestCurrentToken,pickupReceipt,deliveryReceipt,deliveryToken,deliveryFingerprint;
 async function connect(user,password,database=db){const c=new Client({host:'127.0.0.1',port,database,user,password,connectionTimeoutMillis:5000,statement_timeout:10000,query_timeout:15000});await c.connect();clients.add(c);return c;}
 async function close(c){clients.delete(c);await c.end();}
@@ -210,6 +210,51 @@ try{
   assert.equal(await consentCount(),2);
   assert.equal(await scalar(admin,"select locale from j06_private.guest_visual_consents where receipt_id=$1",[deliveryReceipt]),'ar');
  });
+ if(process.env.J11_DISPOSABLE_PG17==='YES'){
+  assert.equal(process.env.CI,'true');assert.notEqual(process.env.J10_COMPOSE_J07,'YES');assert.ok(!process.env.J08_D2_REACT_ORIGIN);
+  const lease2=await issueGuest(request,otherSession);
+  assert.equal(lease2.status,'lab_lease');
+  const admitted2=await admit(lease2.leaseToken,guest,adapter,otherSession);assert.equal(admitted2.status,'lab_guest_admitted');
+  const secondReceipt=admitted2.receiptId;
+  const input2={...configuredInput,leaseToken:lease2.leaseToken,receiptId:secondReceipt};
+  const manifest2={...configuredManifest,receiptId:secondReceipt};
+  assert.equal((await acknowledgeLabVisual(input2,otherSession,manifest2,adapter,archiveBytes)).status,'lab_visual_acknowledged');
+  const {qualifyJ11}=await import('./notification-outbox-tests.mjs');
+  await qualifyJ11({admin,boot,connect,close,scalar,denied,login,pickupReceipt,secondReceipt,sessionHash:hashToken(session),secondSessionHash:hashToken(otherSession),archiveBytes,archiveDigest,
+   restartWorkerDb:async(during)=>{
+    for(const c of [...clients])await close(c);await pg.stop();started=false;
+    try{await during();}finally{await pg.start();started=true;admin=await connect('postgres',pw);}
+    return admin;
+   },
+   restoreSnapshot:async()=>{
+    assert.equal(process.env.J11_DISPOSABLE_PG17,'YES');assert.equal(process.env.CI,'true');
+    const snapshotRoot=mkdtempSync(join(tmpdir(),'panokit-j11-fixture-restore-'));
+    const snapshot=join(snapshotRoot,'snapshot'),original=join(snapshotRoot,'original');
+    const manifest=root=>{
+     const files=[];
+     const walk=(base,rel='')=>{
+      for(const entry of readdirSync(base,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+       const full=join(base,entry.name),key=rel?rel+'/'+entry.name:entry.name;
+       if(entry.isDirectory())walk(full,key);
+       else {assert.ok(entry.isFile(),'fixture cluster must be self-contained');files.push([key,createHash('sha256').update(readFileSync(full)).digest('hex')]);}
+      }
+     };
+     walk(root);return files;
+    };
+    try{
+     for(const c of [...clients])await close(c);await pg.stop();started=false;
+     const before=manifest(dir);assert.ok(before.length>0);
+     cpSync(dir,snapshot,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
+     assert.deepEqual(manifest(snapshot),before);
+     renameSync(dir,original); // original is retained separately; restart cannot use it.
+     cpSync(snapshot,dir,{recursive:true,errorOnExist:true,force:false,preserveTimestamps:true});
+     assert.deepEqual(manifest(dir),before);
+     const manifestDigest=createHash('sha256').update(JSON.stringify(before)).digest('hex');
+     await pg.start();started=true;admin=await connect('postgres',pw);
+     return {db:admin,files:before.length,manifestDigest};
+    }finally{rmSync(snapshotRoot,{recursive:true,force:true});}
+   }});
+ }else{
  if(process.env.J10_COMPOSE_J07==='YES'){
   assert.equal(process.env.CI,'true');assert.equal(process.env.J10_DISPOSABLE_PG17,'YES');
   const {qualifyIntegrated}=await import('./commercial-integrated-tests.mjs');
@@ -966,4 +1011,5 @@ try{
  assert.equal(gPassed,8);console.log('J07_D1B_RESULT '+JSON.stringify({passed:gPassed,failed:0,notRun:0}));
  assert.equal(cPassed,8);console.log('J06_C_RESULT '+JSON.stringify({passed:cPassed,failed:0,notRun:0}));
  assert.equal(passed,16);console.log('J06_B_RESULT '+JSON.stringify({passed,failed:0,notRun:0}));
+ }
 }finally{if(listener)await listener.close();for(const c of [...clients])await close(c);if(started)await pg.stop();rmSync(dir,{recursive:true,force:true});console.log('J06_B_CLEANUP PASS');}
