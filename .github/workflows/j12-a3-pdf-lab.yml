@@ -1,0 +1,62 @@
+name: J12 A3 PDF sandbox probe
+on:
+  push:
+    branches: [quality/j12-a3-pdf-lab-20261202]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install runner-only tools
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils bubblewrap
+          dpkg-query -W poppler-utils libpoppler134 bubblewrap
+          pdftoppm -v
+      - name: Synthetic PDF and isolation probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          mkdir "$d/in" "$d/out"
+          python3 - "$d/in/sample.pdf" <<'PY'
+          import sys
+          from pathlib import Path
+          stream=b"0 0 0 rg 10 10 30 30 re f\n"
+          objs=[b"<< /Type /Catalog /Pages 2 0 R >>",b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] /Contents 4 0 R >>",b"<< /Length "+str(len(stream)).encode()+b" >>\nstream\n"+stream+b"endstream"]
+          buf=bytearray(b"%PDF-1.4\n"); offsets=[0]
+          for i,o in enumerate(objs,1):
+              offsets.append(len(buf)); buf+=f"{i} 0 obj\n".encode()+o+b"\nendobj\n"
+          x=len(buf); buf+=b"xref\n0 5\n0000000000 65535 f \n"
+          for o in offsets[1:]: buf+=f"{o:010d} 00000 n \n".encode()
+          buf+=f"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n".encode()
+          Path(sys.argv[1]).write_bytes(buf)
+          PY
+          before=$(sha256sum "$d/in/sample.pdf")
+          printf 'invalid PDF\n' > "$d/in/bad.pdf"
+          printf 'outside marker\n' > "$d/outside"
+          sandbox() {
+            timeout --kill-after=2s 15s sudo bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /tmp --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$d/in" /input --bind "$d/out" /output --chdir /tmp -- "$@"
+          }
+          chmod 755 "$d/in"
+          chmod 777 "$d/out"
+          sandbox /bin/sh -ec 'test "$(id -u)" = 65534; test ! -e /home/runner; test ! -e /etc/passwd; test ! -e /mnt; test ! -w /input; test "$(ls /sys/class/net 2>/dev/null | wc -l)" = 0; test "$(ls /proc | grep -Ec "^[0-9]+$")" -le 5'
+          sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; ulimit -f 4096; exec pdftoppm -f 1 -l 1 -scale-to 128 -png /input/sample.pdf /output/preview'
+          test "$(find "$d/out" -type f | wc -l)" = 1
+          python3 - "$d/out/preview-1.png" <<'PY'
+          import sys,struct
+          from pathlib import Path
+          b=Path(sys.argv[1]).read_bytes()
+          assert b[:8]==b'\x89PNG\r\n\x1a\n'
+          assert b[12:16]==b'IHDR'
+          assert struct.unpack('>II',b[16:24])==(128,128)
+          print("PNG signature and dimensions PASS")
+          PY
+          test "$before" = "$(sha256sum "$d/in/sample.pdf")"
+          if sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; exec pdftoppm -f 1 -l 1 -scale-to 128 -png /input/bad.pdf /output/bad'; then exit 1; fi
+          test ! -e "$d/out/bad-1.png"
+          sha256sum "$d/in/sample.pdf" "$d/out/preview-1.png"
+          echo PDF_SYNTHETIC_PROBE_PASS
