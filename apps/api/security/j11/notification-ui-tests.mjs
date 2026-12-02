@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {execFileSync} from 'node:child_process';
+import {performance} from 'node:perf_hooks';
 import {startNotificationBroker} from './notification-ui-broker.mjs';
 import {qualifyBrokerHardening} from './notification-broker-hardening-tests.mjs';
 import {renderView} from './notification-ui-lab.mjs';
@@ -37,7 +38,14 @@ export async function qualifyUi({admin,connect,close,scalar,denied,creds,actor,a
   const end=()=>closing??=Promise.resolve().then(()=>close(c));
   const abort=()=>{void end().catch(()=>{});};
   signal?.addEventListener('abort',abort,{once:true});
-  try{signal?.throwIfAborted();return await scalar(c,'select j11_private.ui_read($1,$2,$3,$4)',b.args);}
+  try{
+   signal?.throwIfAborted();
+   // Linux PG17 LAB: detect a disconnected client even while waiting for a lock.
+   // This changes only the ephemeral scoped reader connection, not server configuration.
+   if(signal)await c.query("set client_connection_check_interval='100ms'");
+   signal?.throwIfAborted();
+   return await scalar(c,'select j11_private.ui_read($1,$2,$3,$4)',b.args);
+  }
   finally{signal?.removeEventListener('abort',abort);await end();}
  };
  let hold=null;
@@ -122,6 +130,86 @@ export async function qualifyUi({admin,connect,close,scalar,denied,creds,actor,a
   const pending=await pay();
   const admData=await read(bindings.adm);
   check('admin-real-states',Object.keys({unknown,failed,accepted,stale,retry,claimed,pending}).length===7&&[unknown,failed,accepted,stale,retry,claimed,pending,suppressed.id].every(id=>admData.rows.some(r=>r.ref===ref(id))));
+  // Prove actual SQL cancellation, not just a delay after the database read.
+  // Keep the fixture lock held until the reader backend has disappeared.
+  const waitFor=async(fn,ms)=>{
+   const deadline=performance.now()+ms;
+   do{const result=await fn();if(result)return result;await new Promise(r=>setTimeout(r,20));}while(performance.now()<deadline);
+   return null;
+  };
+  for(const mode of ['revoke','deadline']){
+   const sid=broker.issue('adm',bindings.adm);
+   const blocker=await scalar(admin,'select pg_backend_pid()');
+   let pending,transaction=false,pid=null;
+   try{
+    await admin.query('begin');transaction=true;
+    await admin.query('lock table j10_private.memberships in access exclusive mode');
+    const started=performance.now();
+    pending=request('adm',sid);void pending.catch(()=>{});
+    pid=await waitFor(async()=>{
+     await admin.query('select pg_stat_clear_snapshot()');
+     const r=await admin.query("select pid from pg_stat_activity where usename='j11_reader_admin' and state='active' and wait_event_type='Lock' and query like 'select j11_private.ui_read(%' and $1::int=any(pg_blocking_pids(pid))",[blocker]);
+     return r.rows.length===1?r.rows[0].pid:null;
+    },2500);
+    check('d2-pg-'+mode+'-actual-query-blocked',Number.isInteger(pid));
+    if(mode==='revoke')broker.revoke(sid);
+    const response=await pending,elapsed=Math.round(performance.now()-started);
+    const body=await response.json();
+    check('d2-pg-'+mode+'-fail-closed',response.status===(mode==='revoke'?403:503)&&Object.keys(body).sort().join('|')==='manufacturable|scope|status'&&body.manufacturable===false);
+    const gone=await waitFor(async()=>{
+     await admin.query('select pg_stat_clear_snapshot()');
+     return await scalar(admin,'select not exists(select 1 from pg_stat_activity where pid=$1)',[pid]);
+    },2500);
+    check('d2-pg-'+mode+'-backend-gone-before-unlock',gone===true);
+    console.log('J11_D2_PG_CANCEL '+JSON.stringify({mode,blocked:true,backendGoneBeforeUnlock:true,status:response.status,elapsedMs:elapsed,scope:'LAB'}));
+   }finally{
+    broker.revoke(sid);
+    if(transaction)await admin.query('rollback');
+    if(pending)await Promise.allSettled([pending]);
+   }
+   const fresh=broker.issue('adm',bindings.adm);
+   try{const response=await request('adm',fresh);check('d2-pg-'+mode+'-recovery',response.status===200&&(await response.json()).status==='ok');}
+   finally{broker.revoke(fresh);}
+  }
+  // R2 real fixture pagination: visit every reference, preserve order and fail-closed state.
+  for(const lang of ['fr','ar']){
+   const view=await setup('adm',lang);
+   try{
+    const p=view.p;
+    await p.goto(view.url,{waitUntil:'domcontentloaded'});await stage(p,'normal');
+    check('r2-'+lang+'-100-real-rows',admData.rows.length===100);
+    const refs=admData.rows.map(r=>r.ref);
+    const dataRequests=()=>view.requests.filter(u=>u.endsWith('/j11-lab/data/adm')).length;
+    for(const [width,size] of [[390,5],[1440,10]]){
+     await p.setViewportSize({width,height:844});
+     await p.waitForFunction(n=>document.querySelectorAll('.rows [data-select]').length===n,size);
+     const label='r2-'+lang+'-'+width;
+     const before=dataRequests(),seen=[];
+     for(let i=0;i<Math.ceil(refs.length/size);i++){
+      const pageRefs=await p.locator('.rows [data-select]').evaluateAll(a=>a.map(e=>e.dataset.select));
+      seen.push(...pageRefs);
+      check(label+'-page-'+i, pageRefs.length===size&&await p.locator('.pager').getAttribute('data-page')===String(i)&&await p.locator('.detail').getAttribute('data-detail')===pageRefs[0]);
+      if(i===0){
+       check(label+'-first-prev-disabled',await p.locator('#prev').isDisabled());
+       await p.locator('.rows [data-select]').nth(1).click();
+       check(label+'-selection-stable',await p.locator('.detail').getAttribute('data-detail')===pageRefs[1]&&JSON.stringify(await p.locator('.rows [data-select]').evaluateAll(a=>a.map(e=>e.dataset.select)))===JSON.stringify(pageRefs));
+      }
+      if(i+1<Math.ceil(refs.length/size))await p.locator('#next').click();
+     }
+     check(label+'-all-unique',seen.length===refs.length&&new Set(seen).size===refs.length&&refs.every(r=>seen.includes(r)));
+     check(label+'-last-next-disabled-focus',await p.locator('#next').isDisabled()&&await p.evaluate(()=>document.activeElement.id)==='prev');
+     await p.locator('#prev').click();
+     check(label+'-previous',await p.locator('.pager').getAttribute('data-page')===String(Math.ceil(refs.length/size)-2));
+     check(label+'-local-only',dataRequests()===before&&view.external.length===0&&await p.evaluate(()=>localStorage.length+sessionStorage.length)===0);
+     const height=await p.evaluate(()=>document.documentElement.scrollHeight);
+     check(label+'-height',width>760||height<2000);
+     console.log('J11_R2_PAGINATION '+JSON.stringify({lang,width,size,rows:seen.length,height}));
+     await p.locator('#filter').selectOption('DELIVERY_UNKNOWN');
+     check(label+'-filter-reset',await p.locator('.pager').getAttribute('data-page')==='0'&&await p.locator('#prev').isDisabled());
+     await p.locator('#filter').selectOption('');
+    }
+   }finally{await dispose(view);}
+  }
   await capture('adm','normal');
   for(const [expected,status] of [['pending','PENDING'],['claimed','CLAIMED'],['accepted','SIMULATED_ACCEPTED'],['retry','RETRY_WAIT'],['failed','FAILED_FINAL'],['suppressed','SUPPRESSED'],['stale','CANCELLED_STALE']]){
    await capture('adm',expected,bindings.adm,async p=>{await p.locator('#filter').selectOption(status);});

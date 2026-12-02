@@ -8,3 +8,11 @@
  .adm .rows .rowbutton .ref{font-size:11px}
  .adm .rows .tag{flex:0 0 auto;max-width:min(110px,40%);padding:5px 6px}
 }
+/* R2: local bounded journal; no nested scrolling on mobile. */
+.pager{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;margin-top:12px}
+.pager .page-range{font-size:12px;font-weight:700;white-space:nowrap;color:#59564f;text-align:center}
+.pager button{min-width:0;min-height:44px;width:100%;font-size:12px;padding-inline:6px}
+@media(max-width:760px){.pager{gap:6px}.pager .page-range{font-size:11px}}
+
+/* R3: equal mobile filter layout for both languages, full labels without compression. */
+@media(max-width:760px){.adm .filters{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:6px}.adm .filters select{width:100%;min-width:0}}
