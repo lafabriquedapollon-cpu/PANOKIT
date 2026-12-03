@@ -437,3 +437,31 @@ jobs:
           done
           echo SVG_PDF_COMMON_LAB_PASS
           echo A3_TRANSPORT_LAB_PASS
+      - name: Aggregate resource limits in disposable runner service
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d /var/tmp/panokit-a3-quota-XXXXXX)
+          trap 'rm -rf -- "$d"' EXIT
+          chmod 755 "$d"
+          cp apps/api/security/j12/document-quota-lab.py "$d/probe.py"
+          chmod 644 "$d/probe.py"
+          sudo systemd-run --wait --pipe --collect --unit="panokit-a3-quota-$GITHUB_RUN_ID" \
+            --property=User=nobody --property=NoNewPrivileges=yes --property=PrivateNetwork=yes \
+            --property=PrivateDevices=yes --property=ProtectSystem=strict --property=ProtectHome=yes \
+            --property=MemoryMax=128M --property=MemorySwapMax=0 --property=TasksMax=16 \
+            --property=CPUQuota=50% --property=OOMPolicy=continue --property=RuntimeMaxSec=35s \
+            --property=TemporaryFileSystem=/tmp:rw,size=1M,mode=1777 \
+            /usr/bin/python3 -B "$d/probe.py"
+      - name: Synthetic private storage and transactional purge model
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          trap 'rm -rf -- "$d"' EXIT
+          chmod 711 "$d"
+          mkdir "$d/in"
+          cp apps/api/security/j12/document-purge-lab.py "$d/in/probe.py"
+          chmod 755 "$d/in"
+          chmod 644 "$d/in/probe.py"
+          timeout --kill-after=2s 20s sudo bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /tmp --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$d/in" /input --chdir /tmp -- /usr/bin/python3 -B /input/probe.py
