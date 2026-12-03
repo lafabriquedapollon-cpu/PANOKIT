@@ -68,7 +68,7 @@ jobs:
 
           # Extended LAB: synthetic fixtures only; no customer files or external endpoints.
           trap 'rm -rf -- "$d"' EXIT
-          sandbox /bin/sh -ec 'test ! -e /outside; test ! -e /input/../outside; if test -r /proc/net/ipv6_route; then awk '"'"'$NF != "lo" {exit 1}'"'"' /proc/net/ipv6_route; fi; echo IPV6_ROUTE_SCOPE_PASS'
+          sandbox /bin/sh -ec 'test ! -e /outside; test ! -e /input/../outside; if test -r /proc/net/ipv6_route; then /usr/bin/python3 -c "from pathlib import Path; assert all(line.split()[-1] == \"lo\" for line in Path(\"/proc/net/ipv6_route\").read_text().splitlines())"; fi; echo IPV6_ROUTE_SCOPE_PASS'
           python3 - "$d/in" <<'PY'
           from pathlib import Path
           import sys,zlib
