@@ -224,6 +224,11 @@ class DocumentHttpLabController {
     typeof auth!=='string'||auth.length>8192||!/^Bearer [A-Za-z0-9._~-]+$/.test(auth))return deny();
   const id=req.params.id;
   const result=await boundedRead(auth.slice(7),id);
+  if(limits&&(result?.status==='rate'||result?.status==='busy')){
+   emit(result.status);
+   res.setHeader('Retry-After',String(Math.max(1,Math.ceil(limits.windowMs/1000))));
+   return res.status(429).json({error:'busy'});
+  }
   if(limits&&(result?.status==='timeout'||result?.status==='internal')){
    emit(result.status);return res.status(503).json({error:'unavailable'});
   }
@@ -654,6 +659,121 @@ try{
   for(const adapter of adapters)await adapter.close();
  }
  console.log('A4_SERVERLESS_NODE_CLEANUP_PASS');
+
+
+ // Shared admission contract LAB: two independent Nest instances and two
+ // connections to one disposable SQLite file. NOT a distributed service.
+ // No hosted DB, network quota provider, RLS mutation or production config.
+ adapters.length=0;servers.length=0;
+ const quotaFile=aclPath.join(aclDir,'quota.sqlite');
+ let qa,qb;
+ let quotaChecked=0;
+ const qmark=name=>{quotaChecked++;console.log('SHARED_QUOTA_PASS',name);};
+ let qclock=0,qmode='normal',qreads=0,qrelease,qstarted,qsettled;
+ const quotaOptions={windowMs:1000,maxRequests:2,maxInflight:1};
+ function sharedPort(db,clock){
+  const {windowMs,maxRequests,maxInflight}=quotaOptions;
+  const state=db.prepare('SELECT window_start,used FROM quota_state WHERE id=1');
+  const reset=db.prepare('UPDATE quota_state SET window_start=?,used=0 WHERE id=1');
+  const increment=db.prepare('UPDATE quota_state SET used=used+1 WHERE id=1');
+  const active=db.prepare('SELECT count(*) AS n FROM quota_claims');
+  const insert=db.prepare('INSERT INTO quota_claims(id) VALUES (?)');
+  const remove=db.prepare('DELETE FROM quota_claims WHERE id=?');
+  function acquire(){
+   let tx=false;
+   try{
+    db.exec('BEGIN IMMEDIATE');tx=true;
+    const t=clock(),row=state.get();
+    if(!row||!Number.isSafeInteger(t)||t<row.window_start)throw Error('invalid quota clock');
+    let used=row.used;
+    if(t-row.window_start>=windowMs){reset.run(t);used=0;}
+    let answer;
+    if(used>=maxRequests)answer={status:'rate'};
+    else if(active.get().n>=maxInflight)answer={status:'busy'};
+    else{
+     const id=randomBytes(16).toString('hex');
+     insert.run(id);increment.run();answer={status:'ok',id};
+    }
+    db.exec('COMMIT');tx=false;return answer;
+   }catch{
+    if(tx)try{db.exec('ROLLBACK');}catch{}
+    return {status:'internal'};
+   }
+  }
+  return {acquire,release:id=>remove.run(id),active:()=>active.get().n,state:()=>state.get()};
+ }
+ function gated(port,read){
+  return async(token,id)=>{
+   const claim=port.acquire();
+   if(claim.status!=='ok')return claim;
+   let result;
+   try{result=await read(token,id);}
+   catch{result={status:'internal'};}
+   try{port.release(claim.id);}
+   catch{return {status:'internal'};}
+   return result;
+  };
+ }
+ const work=async(token,id)=>{
+  qreads++;
+  if(qmode==='throw')throw Error('SYNTHETIC_PRIVATE_QUOTA_ERROR');
+  if(qmode==='hold'){
+   qstarted();await new Promise(resolve=>{qrelease=resolve;});
+   try{return await normal(token,id);}finally{qsettled();}
+  }
+  return await normal(token,id);
+ };
+ const instanceLimits=()=>({now:()=>qclock,windowMs:1000,maxRequests:100,maxInflight:4,deadlineMs:2000,maxBytes:2000000,audit:()=>{}});
+ try{
+  qa=new DatabaseSync(quotaFile);
+  qa.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=1000; CREATE TABLE quota_state(id INTEGER PRIMARY KEY CHECK(id=1),window_start INTEGER NOT NULL,used INTEGER NOT NULL CHECK(used>=0)) STRICT; INSERT INTO quota_state VALUES(1,0,0); CREATE TABLE quota_claims(id TEXT PRIMARY KEY) STRICT;');
+  qb=new DatabaseSync(quotaFile);qb.exec('PRAGMA busy_timeout=1000;');
+  const pa=sharedPort(qa,()=>qclock),pb=sharedPort(qb,()=>qclock);
+  const a=await mount(lazyNodeHandler(()=>createHttpLabModule(gated(pa,work),instanceLimits())));
+  const b=await mount(lazyNodeHandler(()=>createHttpLabModule(gated(pb,work),instanceLimits())));
+  await slYes(await a('logo',G.token),'logo');qmark('first-instance-admitted');
+  await slYes(await b('preview',W.token),'preview');qmark('second-instance-shares-budget');
+  const beforeRate=qreads;
+  await slNo(await a('logo',G.token),429,{error:'busy'});
+  await slNo(await b('preview',W.token),429,{error:'busy'});
+  assert.equal(qreads,beforeRate);assert.equal(pa.state().used,2);qmark('global-quota-no-extra-read');
+  const cold=await mount(lazyNodeHandler(()=>createHttpLabModule(gated(pb,work),instanceLimits())));
+  await slNo(await cold('logo',G.token),429,{error:'busy'});
+  assert.equal(qreads,beforeRate);qmark('cold-instance-cannot-reset-budget');
+  qclock=1000;await slYes(await b('preview',W.token),'preview');qmark('window-reset-shared');
+  qclock=2000;qmode='hold';
+  const ready=new Promise(resolve=>{qstarted=resolve;});
+  const finished=new Promise(resolve=>{qsettled=resolve;});
+  const pending=a('logo',G.token);await ready;
+  try{
+   const beforeBusy=qreads;
+   await slNo(await b('preview',W.token),429,{error:'busy'});
+   assert.equal(qreads,beforeBusy);assert.equal(pb.active(),1);qmark('global-concurrency-cap');
+   await slNo(await pending,503,{error:'unavailable'});qmark('timeout-no-bytes');
+   qclock=3000;
+   await slNo(await b('preview',W.token),429,{error:'busy'});
+   assert.equal(qreads,beforeBusy);assert.equal(pb.active(),1);qmark('lease-survives-timeout-and-window-reset');
+  }finally{qrelease();await finished;}
+  qmode='normal';await slYes(await b('preview',W.token),'preview');assert.equal(pa.active(),0);qmark('settled-work-releases-lease');
+  qclock=4000;qmode='throw';
+  await slNo(await a('logo',G.token),503,{error:'unavailable'});assert.equal(pb.active(),0);qmark('exception-releases-shared-lease');
+  qmode='normal';await slYes(await b('preview',W.token),'preview');qmark('recovery-after-exception');
+  qclock=3000;const beforeBack=qreads;
+  await slNo(await a('logo',G.token),503,{error:'unavailable'});
+  assert.equal(qreads,beforeBack);qmark('backward-clock-fails-closed');
+  qclock=5000;qb.close();qb=null;
+  const beforeDown=qreads;
+  await slNo(await b('preview',W.token),503,{error:'unavailable'});
+  assert.equal(qreads,beforeDown);qmark('quota-store-failure-fails-closed');
+  await slYes(await a('logo',G.token),'logo');qmark('independent-connection-still-healthy');
+  assert.equal(quotaChecked,14);
+  console.log('A4_SHARED_QUOTA_LAB_PASS',quotaChecked);
+ }finally{
+  for(const server of servers)await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
+  for(const adapter of adapters)await adapter.close();
+  try{qb?.close();}finally{qa?.close();}
+ }
+ console.log('A4_SHARED_QUOTA_CLEANUP_PASS');
 
   aclDb.close();aclDb=null;
   await no('closed-database','logo',G.token);
