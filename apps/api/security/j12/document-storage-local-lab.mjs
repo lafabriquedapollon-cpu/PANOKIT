@@ -554,6 +554,107 @@ try{
   console.log('A4_HTTP_ROBUSTNESS_LAB_PASS',robustChecked);
  }finally{await robust.close();}
 
+
+ // Node request/response serverless lifecycle rehearsal. The loopback
+ // harness owns the socket; Nest itself never calls listen. No Vercel
+ // SDK, build, hosted invocation, or deployment is performed.
+ const nodeHttp=await import('node:http');
+ function lazyNodeHandler(makeModule,beforeInit=async()=>{}){
+  let cached,app,attempts=0;
+  const initialize=()=>{
+   if(!cached){
+    cached=(async()=>{
+     attempts++;
+     await beforeInit();
+     let candidate;
+     try{
+      candidate=await NestFactory.create(makeModule(),{logger:false,bodyParser:false,abortOnError:false});
+      await candidate.init();
+      assert.equal(candidate.getHttpServer().listening,false);
+      app=candidate;
+      return candidate.getHttpAdapter().getInstance();
+     }catch(error){if(candidate)await candidate.close();throw error;}
+    })().catch(error=>{cached=undefined;throw error;});
+   }
+   return cached;
+  };
+  return {
+   async handle(req,res){
+    let handler;
+    try{handler=await initialize();}
+    catch{
+     res.statusCode=503;res.setHeader('Cache-Control','private, no-store');
+     res.setHeader('X-Content-Type-Options','nosniff');
+     res.setHeader('Content-Type','application/json');
+     res.end(JSON.stringify({error:'unavailable'}));return;
+    }
+    if(!res.destroyed)handler(req,res);
+   },
+   attempts:()=>attempts,
+   listening:()=>app?.getHttpServer().listening??false,
+   async close(){if(cached)try{await cached;}catch{}if(app)await app.close();}
+  };
+ }
+ const adapters=[],servers=[];
+ const mount=async adapter=>{
+  adapters.push(adapter);
+  const server=nodeHttp.createServer((req,res)=>{void adapter.handle(req,res);});
+  servers.push(server);
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+  assert.equal(server.address().address,'127.0.0.1');
+  const url='http://127.0.0.1:'+server.address().port+'/lab/documents/';
+  return (id,token,opts={})=>fetch(url+id,{redirect:'error',signal:AbortSignal.timeout(10000),method:opts.method??'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...opts.headers}});
+ };
+ let serverlessChecked=0;
+ const slMark=name=>{serverlessChecked++;console.log('SERVERLESS_NODE_LAB_PASS',name);};
+ const slYes=async(r,id)=>{
+  assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'private, no-store');
+  assert.equal(r.headers.get('x-content-type-options'),'nosniff');
+  assert.equal(r.headers.get('content-type'),'application/pdf');
+  assert.equal(digest(Buffer.from(await r.arrayBuffer())),docs.get(id).digest);
+ };
+ const slNo=async(r,status=404,body={error:'not_found'})=>{
+  assert.equal(r.status,status);assert.equal(r.headers.get('cache-control'),'private, no-store');
+  assert.equal(r.headers.get('x-content-type-options'),'nosniff');
+  assert.equal(r.headers.get('content-disposition'),null);assert.deepEqual(await r.json(),body);
+ };
+ try{
+  const first=lazyNodeHandler(()=>createHttpLabModule(normal));
+  const request=await mount(first);
+  assert.equal(first.attempts(),0);slMark('lazy-before-first-request');
+  const before=aclReads;
+  const cold=await Promise.all([request('logo',G.token),request('preview',W.token),request('logo',W.token)]);
+  await slYes(cold[0],'logo');await slYes(cold[1],'preview');await slNo(cold[2]);
+  assert.equal(first.attempts(),1);assert.equal(aclReads,before+2);slMark('single-flight-concurrent-cold-start');
+  assert.equal(first.listening(),false);slMark('nest-no-listen');
+  await slYes(await request('bat',G.token),'bat');assert.equal(first.attempts(),1);slMark('warm-reuse');
+  await slNo(await request('logo',X.token,{headers:{'x-role':'guest','x-order':'a'}}));slMark('warm-identity-isolation');
+  setGrant(G.uid,'logo',{...originalLogo,revoked:true});
+  try{await slNo(await request('logo',G.token));slMark('warm-revocation-not-cached');}finally{setGrant(G.uid,'logo',originalLogo);}
+  const head=await request('logo',G.token,{method:'HEAD'});
+  assert.equal(head.status,404);assert.equal((await head.arrayBuffer()).byteLength,0);slMark('head-denied');
+  let failOnce=true;
+  const retry=lazyNodeHandler(()=>createHttpLabModule(normal),async()=>{if(failOnce){failOnce=false;throw Error('SYNTHETIC_PRIVATE_BOOT_ERROR');}});
+  const retryRequest=await mount(retry);
+  await slNo(await retryRequest('logo',G.token),503,{error:'unavailable'});assert.equal(retry.attempts(),1);slMark('cold-failure-redacted');
+  await slYes(await retryRequest('logo',G.token),'logo');assert.equal(retry.attempts(),2);slMark('failed-bootstrap-retry');
+  const quota=()=>({now:()=>0,windowMs:1000,maxRequests:1,maxInflight:1,deadlineMs:2000,maxBytes:2000000,audit:()=>{}});
+  const instanceA=lazyNodeHandler(()=>createHttpLabModule(normal,quota()));
+  const instanceB=lazyNodeHandler(()=>createHttpLabModule(normal,quota()));
+  const a=await mount(instanceA),b=await mount(instanceB);
+  await slYes(await a('logo',G.token),'logo');
+  await slNo(await a('logo',G.token),429,{error:'busy'});slMark('warm-instance-quota-retained');
+  await slYes(await b('logo',G.token),'logo');
+  assert.equal(instanceA.attempts(),1);assert.equal(instanceB.attempts(),1);slMark('separate-instance-quota-not-distributed');
+  assert.ok(adapters.every(x=>!x.listening()));slMark('all-nest-instances-no-listen');
+  assert.equal(serverlessChecked,12);
+  console.log('A4_SERVERLESS_NODE_LAB_PASS',serverlessChecked);
+ }finally{
+  for(const server of servers)await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
+  for(const adapter of adapters)await adapter.close();
+ }
+ console.log('A4_SERVERLESS_NODE_CLEANUP_PASS');
+
   aclDb.close();aclDb=null;
   await no('closed-database','logo',G.token);
   assert.equal(httpAclChecked,17);
