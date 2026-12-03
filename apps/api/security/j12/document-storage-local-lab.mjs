@@ -176,6 +176,90 @@ checked++;console.log('SERVER_ACCESS_LAB_PASS','direct-storage-access-remains-de
 assert.equal(checked,24);
 console.log('A3_SERVER_DOCUMENT_ACCESS_LAB_PASS',checked);
 
+// HTTP integration LAB: actual NestJS transport + already-qualified mediator.
+// Deliberately not registered in AppModule. No hosted access or RLS changes.
+await import('reflect-metadata');
+const {Controller,Get,Req,Res,Module}=await import('@nestjs/common');
+const {NestFactory}=await import('@nestjs/core');
+class DocumentHttpLabController {
+ async read(req,res){
+  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  const deny=()=>res.status(404).json({error:'not_found'});
+  const raw=req.rawHeaders??[];
+  const authCount=raw.filter((v,i)=>i%2===0&&v.toLowerCase()==='authorization').length;
+  const auth=req.headers.authorization;
+  if(req.method!=='GET'||req.originalUrl.includes('?')||authCount!==1||
+    typeof auth!=='string'||auth.length>8192||!/^Bearer [A-Za-z0-9._~-]+$/.test(auth))return deny();
+  const id=req.params.id;
+  const result=await mediator(auth.slice(7),id);
+  if(result.status!=='allowed')return deny();
+  res.setHeader('Content-Type','application/pdf');
+  res.setHeader('Content-Disposition','attachment; filename="document.pdf"');
+  return res.status(200).send(result.bytes);
+ }
+}
+Controller('lab/documents')(DocumentHttpLabController);
+const descriptor=Object.getOwnPropertyDescriptor(DocumentHttpLabController.prototype,'read');
+Get(':id')(DocumentHttpLabController.prototype,'read',descriptor);
+Req()(DocumentHttpLabController.prototype,'read',0);
+Res()(DocumentHttpLabController.prototype,'read',1);
+class DocumentHttpLabModule {}
+Module({controllers:[DocumentHttpLabController]})(DocumentHttpLabModule);
+const nest=await NestFactory.create(DocumentHttpLabModule,{logger:false,bodyParser:false,abortOnError:false});
+let httpChecked=0;
+try{
+ await nest.listen(0,'127.0.0.1');
+ const address=nest.getHttpServer().address();
+ assert.equal(address.address,'127.0.0.1');
+ const origin='http://127.0.0.1:'+address.port;
+ const hit=async(id,token,options={})=>fetch(origin+'/lab/documents/'+id,{
+  redirect:'error',signal:AbortSignal.timeout(10000),method:options.method??'GET',
+  headers:{...(token?{Authorization:'Bearer '+token}:{}),...options.headers}
+ });
+ const mark=name=>{httpChecked++;console.log('NEST_DOCUMENT_HTTP_PASS',name);};
+ const positive=async(name,id,identity)=>{
+  const before=requests,r=await hit(id,identity.token);
+  assert.equal(r.status,200,name);
+  assert.equal(r.headers.get('content-type'),'application/pdf',name);
+  assert.equal(r.headers.get('cache-control'),'private, no-store',name);
+  assert.equal(r.headers.get('x-content-type-options'),'nosniff',name);
+  assert.equal(r.headers.get('content-disposition'),'attachment; filename="document.pdf"',name);
+  assert.equal(digest(Buffer.from(await r.arrayBuffer())),docs.get(id).digest,name);
+  assert.equal(requests,before+1,name);mark(name);
+ };
+ const negative=async(name,id,token,options={},reads=0)=>{
+  const before=requests,r=await hit(id,token,options);
+  assert.equal(r.status,404,name);
+  assert.equal(r.headers.get('cache-control'),'private, no-store',name);
+  assert.equal(r.headers.get('x-content-type-options'),'nosniff',name);
+  assert.deepEqual(await r.json(),{error:'not_found'},name);
+  assert.equal(requests,before+reads,name);mark(name);
+ };
+ await positive('guest-logo','logo',G);
+ await positive('guest-bat','bat',G);
+ await positive('workshop-preview','preview',W);
+ await negative('missing-bearer','logo');
+ await negative('invalid-bearer','logo','invalid-fixture-token');
+ await negative('workshop-logo','logo',W.token);
+ await negative('foreign-order','foreign-logo',G.token);
+ await negative('wrong-factory','wrong-factory',W.token);
+ await negative('invoice','invoice',G.token);
+ await negative('missing-scope','logo',X.token,{headers:{'x-role':'guest','x-order':'a'}});
+ await negative('unknown-document','does-not-exist',G.token);
+ await negative('query-spoof','logo?role=workshop',G.token);
+ await negative('stale-generation','stale-generation',G.token);
+ await negative('revoked-entitlement','revoked-grant',G.token);
+ await negative('digest-mismatch','bad-digest',G.token,{},1);
+ grant(G.uid,'race');race=true;
+ try{await negative('revocation-during-read','race',G.token,{},1);}finally{race=false;}
+ const headBefore=requests,head=await hit('logo',G.token,{method:'HEAD'});
+ assert.equal(head.status,404);assert.equal((await head.arrayBuffer()).byteLength,0);
+ assert.equal(requests,headBefore);mark('head-denied');
+ assert.equal(httpChecked,17);
+ console.log('A3_NEST_DOCUMENT_HTTP_LAB_PASS',httpChecked);
+}finally{await nest.close();}
+
 // Recovery rehearsal of actual local Storage objects. No hosted environment,
 // no deletion of originals, no backup published as CI artifact.
 const fs=await import('node:fs/promises');
