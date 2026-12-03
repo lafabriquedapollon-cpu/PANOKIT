@@ -1,0 +1,69 @@
+name: J12 A3 official local Supabase Storage
+on:
+  push:
+    branches: [quality/j12-a3-pdf-lab-20261202]
+    paths:
+      - '.github/workflows/j12-a3-storage-local-lab.yml'
+      - 'apps/api/security/j12/document-storage-local-lab.mjs'
+permissions:
+  contents: read
+jobs:
+  storage-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.13.1'
+      - name: Install locked SDK and pinned official CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/panokit-pnpm" --ignore-scripts --no-audit --no-fund pnpm@10.22.0
+          "$RUNNER_TEMP/panokit-pnpm/node_modules/.bin/pnpm" --filter @panokit/api... install --frozen-lockfile
+          npm install --prefix "$RUNNER_TEMP/panokit-supabase-cli" --no-audit --no-fund supabase@3.0.0
+          cli="$RUNNER_TEMP/panokit-supabase-cli/node_modules/.bin/supabase"
+          "$cli" --version
+          test "$("$cli" --version)" = 3.0.0
+          docker info --format '{{.ServerVersion}}'
+      - name: Disposable official local Storage service and private fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cli="$RUNNER_TEMP/panokit-supabase-cli/node_modules/.bin/supabase"
+          script="$GITHUB_WORKSPACE/apps/api/security/j12/document-storage-local-lab.mjs"
+          lab=$(mktemp -d "$RUNNER_TEMP/panokit-supabase-local-XXXXXX")
+          cd "$lab"
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID SUPABASE_ENV
+          export HOME="$lab/home"
+          mkdir "$HOME"
+          "$cli" init --help >/dev/null
+          "$cli" start --help >start.help
+          "$cli" status --help >/dev/null
+          "$cli" stop --help >stop.help
+          grep -q -- '--exclude' start.help
+          grep -q -- '--no-backup' stop.help
+          "$cli" init >init.log 2>&1
+          test -f supabase/config.toml
+          cleanup() {
+            if "$cli" stop --no-backup >stop.log 2>&1; then
+              echo STORAGE_LOCAL_CLEANUP_PASS
+            else
+              echo STORAGE_LOCAL_CLEANUP_FAILED
+              return 1
+            fi
+          }
+          trap cleanup EXIT
+          if ! "$cli" start --exclude realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >start.log 2>&1; then
+            echo STORAGE_LOCAL_START_FAILED
+            exit 1
+          fi
+          "$cli" status -o json >status.json 2>status.err
+          test -s status.json
+          echo STORAGE_LOCAL_START_PASS
+          node "$script" "$lab/status.json"
+          echo STORAGE_LOCAL_TEST_EXECUTED
