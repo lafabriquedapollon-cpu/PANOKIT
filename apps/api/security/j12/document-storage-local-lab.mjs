@@ -1,4 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
+import {createDocumentReadLab} from './document-access-lab.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomBytes,createHash} from 'node:crypto';
@@ -81,3 +82,96 @@ ok('existing-url-denied-after-object-removal',!(await localFetch(removalUrl.data
 ok('unrelated-fixture-preserved',digest(await download(admin,other)??Buffer.alloc(0))===digest(otherBytes));
 assert.equal(passed,26);
 console.log('A3_SUPABASE_PRIVATE_STORAGE_LAB_PASS',passed);
+
+/* Independent application authorization: actual local Auth + Storage, synthetic
+   server-owned ACL/scope metadata. This does NOT modify or certify RLS V2. */
+const makeIdentity=async()=>{
+ const email='panokit-lab-'+randomBytes(8).toString('hex')+'@example.com';
+ const password=randomBytes(24).toString('hex')+'Aa1!';
+ const created=await admin.auth.admin.createUser({email,password,email_confirm:true});
+ assert.ok(!created.error,'local fixture user creation');
+ const client=createClient(base.origin,anonKey,options);
+ const result=await client.auth.signInWithPassword({email,password});
+ assert.ok(!result.error&&result.data.session,'local fixture authentication');
+ return {uid:created.data.user.id,token:result.data.session.access_token,client};
+};
+const G={uid:user.data.user.id,token:auth.data.session.access_token,client:guest};
+const W=await makeIdentity();
+const X=await makeIdentity();
+const scopes=new Map([[G.uid,{uid:G.uid,role:'guest',order:'a',active:true}],[W.uid,{uid:W.uid,role:'workshop',order:'a',factory:'f1',active:true}]]);
+const docs=new Map(),grants=new Map();
+const time=1000;
+const add=async(id,kind,order='a',factory='f1',state='ready',retainUntil=2000)=>{
+ const payload=Buffer.from('%PDF-1.7\nSYNTHETIC '+id+'\n%%EOF\n');
+ const objectKey='fixture/'+id+'.pdf';
+ const uploaded=await admin.storage.from(bucket).upload(objectKey,payload,{contentType:'application/pdf',upsert:false});
+ assert.ok(!uploaded.error,'fixture upload failed');
+ docs.set(id,{id,kind,order,factory,state,retainUntil,generation:1,key:objectKey,digest:digest(payload),size:payload.length});
+};
+for(const [id,kind,order,factory,state,until] of [
+ ['logo','logo'],['bat','bat'],['preview','production_preview'],['invoice','invoice'],
+ ['foreign-logo','logo','b'],['foreign-preview','production_preview','b'],
+ ['wrong-factory','production_preview','a','f2'],
+ ['no-grant','logo'],['expired-grant','logo'],['revoked-grant','logo'],
+ ['quarantine','logo','a','f1','quarantine'],['revoked','logo','a','f1','revoked'],
+ ['expired-doc','logo','a','f1','ready',1000],['stale-generation','bat'],
+ ['bad-digest','logo'],['race','logo']])await add(id,kind,order,factory,state,until);
+const grant=(uid,id,overrides={})=>grants.set(uid+':'+id,{uid,doc:id,generation:1,expires:2000,revoked:false,...overrides});
+for(const id of ['logo','bat','preview','invoice','foreign-logo','expired-grant','revoked-grant','quarantine','revoked','expired-doc','stale-generation','bad-digest','race'])grant(G.uid,id);
+for(const id of ['preview','logo','bat','invoice','foreign-preview','wrong-factory'])grant(W.uid,id);
+grant(X.uid,'logo');
+grant(G.uid,'expired-grant',{expires:time});
+grant(G.uid,'revoked-grant',{revoked:true});
+docs.get('stale-generation').generation=2;
+docs.get('bad-digest').digest='0'.repeat(64);
+let requests=0;
+let race=false;
+const mediator=createDocumentReadLab({
+ verifyIdentity:async token=>{const r=await anon.auth.getUser(token);return r.error?null:r.data.user?.id;},
+ lookupScope:uid=>scopes.get(uid),lookupDocument:id=>docs.get(id),lookupGrant:(uid,id)=>grants.get(uid+':'+id),
+ now:()=>time,
+ download:async objectKey=>{requests++;const b=await download(admin,objectKey);if(race){grant(G.uid,'race',{revoked:true});}return b;}
+});
+let checked=0;
+async function allowed(name,identity,id){
+ const before=requests,r=await mediator(identity.token,id);
+ assert.equal(r.status,'allowed',name);assert.equal(requests,before+1,name);
+ assert.equal(digest(r.bytes),docs.get(id).digest,name);
+ assert.deepEqual(Object.keys(r).sort(),['bytes','mime','status'],name);
+ checked++;console.log('SERVER_ACCESS_LAB_PASS',name);
+}
+async function refused(name,identity,id,readExpected=false){
+ const before=requests,r=await mediator(identity.token,id);
+ assert.deepEqual(r,{status:'denied'},name);
+ assert.equal(requests,before+(readExpected?1:0),name);
+ checked++;console.log('SERVER_ACCESS_LAB_PASS',name);
+}
+await allowed('guest-logo',G,'logo');
+await allowed('guest-bat',G,'bat');
+await allowed('workshop-assigned-preview',W,'preview');
+await refused('workshop-misassigned-logo',W,'logo');
+await refused('workshop-misassigned-bat',W,'bat');
+await refused('workshop-misassigned-invoice',W,'invoice');
+await refused('guest-misassigned-preview',G,'preview');
+await refused('guest-misassigned-invoice',G,'invoice');
+await refused('guest-foreign-order',G,'foreign-logo');
+await refused('workshop-foreign-order',W,'foreign-preview');
+await refused('workshop-wrong-factory',W,'wrong-factory');
+await refused('missing-entitlement',G,'no-grant');
+await refused('expired-entitlement',G,'expired-grant');
+await refused('revoked-entitlement',G,'revoked-grant');
+await refused('quarantine',G,'quarantine');
+await refused('revoked-document',G,'revoked');
+await refused('expired-document',G,'expired-doc');
+await refused('authenticated-without-server-scope',X,'logo');
+await refused('invalid-token',{token:'invalid-fixture-token'},'logo');
+await refused('caller-cannot-select-storage-path',G,'fixture/logo.pdf');
+await refused('stale-generation',G,'stale-generation');
+await refused('digest-mismatch',G,'bad-digest',true);
+race=true;
+await refused('revocation-during-download',G,'race',true);
+race=false;
+assert.equal(await download(W.client,'fixture/preview.pdf'),null);
+checked++;console.log('SERVER_ACCESS_LAB_PASS','direct-storage-access-remains-denied');
+assert.equal(checked,24);
+console.log('A3_SERVER_DOCUMENT_ACCESS_LAB_PASS',checked);
