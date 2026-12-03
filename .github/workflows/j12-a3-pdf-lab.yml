@@ -435,6 +435,16 @@ jobs:
             test -x "$runtime/bin/node"
             timeout --kill-after=2s 45s sudo bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /runtime/bin:/usr/bin:/bin --setenv HOME /tmp --setenv TMPDIR /tmp --setenv FONTCONFIG_FILE /input/fonts.conf --setenv PYTHONDONTWRITEBYTECODE 1 --setenv LAB_SHARP_PATH "/deps/$sharp_rel" --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$runtime" /runtime --ro-bind "$deps" /deps --ro-bind "$d/in" /input --bind "$d/out" /output --chdir /tmp -- /bin/sh -ec 'test "$(id -u)" = 65534; test ! -w /input; test ! -w /deps; test ! -e /home/runner; test "$(grep -c : /proc/net/dev)" = 1; ulimit -t 20; ulimit -f 8192; node --max-old-space-size=128 --test --test-concurrency=1 /input/svg/*.test.mjs; node --max-old-space-size=128 /input/svg/integrated.mjs'
           done
+          # Re-run the real integrated preview harness inside a bounded service cgroup.
+          for runtime in "$LAB_NODE22" "$LAB_NODE24"; do
+            label=$(basename "$(dirname "$runtime")")
+            sudo systemd-run --wait --pipe --collect --unit="panokit-a3-pipeline-$GITHUB_RUN_ID-$label" \
+              --property=MemoryMax=512M --property=MemorySwapMax=0 --property=TasksMax=64 \
+              --property=CPUQuota=100% --property=RuntimeMaxSec=45s --property=OOMPolicy=stop \
+              /bin/bash -ec 'cg="/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)"; test "$(cat "$cg/memory.max")" = 536870912; test "$(cat "$cg/memory.swap.max")" = 0; test "$(cat "$cg/pids.max")" = 64; read -r quota period < "$cg/cpu.max"; test "$quota" = "$period"; echo PIPELINE_CGROUP_CONFIG_PASS; "$@"; test "$(awk "\$1==\"oom_kill\" {print \$2}" "$cg/memory.events")" = 0; echo PIPELINE_CGROUP_NO_OOM_PASS' sh \
+              /usr/bin/bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /runtime/bin:/usr/bin:/bin --setenv HOME /tmp --setenv TMPDIR /tmp --setenv FONTCONFIG_FILE /input/fonts.conf --setenv PYTHONDONTWRITEBYTECODE 1 --setenv LAB_SHARP_PATH "/deps/$sharp_rel" --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --size 8388608 --tmpfs /tmp --size 8388608 --tmpfs /output --ro-bind "$runtime" /runtime --ro-bind "$deps" /deps --ro-bind "$d/in" /input --chdir /tmp -- /bin/sh -ec 'test "$(id -u)" = 65534; test ! -w /input; test ! -w /deps; test "$(grep -c : /proc/net/dev)" = 1; /usr/bin/python3 -c "import os; assert all(os.statvfs(p).f_blocks*os.statvfs(p).f_frsize<=8388608 for p in (\"/tmp\",\"/output\"))"; echo PIPELINE_TMPFS_CAP_PASS; ulimit -t 20; ulimit -f 8192; node --max-old-space-size=128 /input/svg/integrated.mjs'
+          done
+          echo A3_PIPELINE_CGROUP_LAB_PASS
           echo SVG_PDF_COMMON_LAB_PASS
           echo A3_TRANSPORT_LAB_PASS
       - name: Aggregate resource limits in disposable runner service
@@ -462,6 +472,18 @@ jobs:
           chmod 711 "$d"
           mkdir "$d/in"
           cp apps/api/security/j12/document-purge-lab.py "$d/in/probe.py"
+          chmod 755 "$d/in"
+          chmod 644 "$d/in/probe.py"
+          timeout --kill-after=2s 20s sudo bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /tmp --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$d/in" /input --chdir /tmp -- /usr/bin/python3 -B /input/probe.py
+      - name: Separate object and metadata recovery fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          trap 'rm -rf -- "$d"' EXIT
+          chmod 711 "$d"
+          mkdir "$d/in"
+          cp apps/api/security/j12/document-outbox-lab.py "$d/in/probe.py"
           chmod 755 "$d/in"
           chmod 644 "$d/in/probe.py"
           timeout --kill-after=2s 20s sudo bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /tmp --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$d/in" /input --chdir /tmp -- /usr/bin/python3 -B /input/probe.py
