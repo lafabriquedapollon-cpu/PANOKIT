@@ -377,6 +377,10 @@ jobs:
           sharp="$(realpath apps/web/node_modules/sharp)"
           case "$sharp" in "$deps/"*) ;; *) exit 1;; esac
           sharp_rel="${sharp#"$deps/"}"
+          mkdir "$d/deps"
+          cp -a "$deps/." "$d/deps/"
+          chmod -R a+rX "$d/deps"
+          deps="$d/deps"
           cat > "$d/in/svg/integrated.mjs" <<'JS'
           import assert from 'node:assert/strict';
           import {readFileSync,existsSync} from 'node:fs';
