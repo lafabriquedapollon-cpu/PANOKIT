@@ -175,3 +175,78 @@ assert.equal(await download(W.client,'fixture/preview.pdf'),null);
 checked++;console.log('SERVER_ACCESS_LAB_PASS','direct-storage-access-remains-denied');
 assert.equal(checked,24);
 console.log('A3_SERVER_DOCUMENT_ACCESS_LAB_PASS',checked);
+
+// Recovery rehearsal of actual local Storage objects. No hosted environment,
+// no deletion of originals, no backup published as CI artifact.
+const fs=await import('node:fs/promises');
+const {join}=await import('node:path');
+const {tmpdir}=await import('node:os');
+const {performance}=await import('node:perf_hooks');
+const backupDir=await fs.mkdtemp(join(tmpdir(),'panokit-storage-recovery-'));
+const restoreBucket='panokit-a3-synthetic-restored';
+let recovered=0;
+const recoveryCheck=(name,condition)=>{assert.ok(condition,name);recovered++;console.log('STORAGE_RECOVERY_PASS',name);};
+const storageRead=async(client,b,name)=>{const r=await client.storage.from(b).download(name);return r.error?null:Buffer.from(await r.data.arrayBuffer());};
+const began=performance.now();
+try{
+ recoveryCheck('backup-directory-private',((await fs.stat(backupDir)).mode&0o777)===0o700);
+ const entries=[];
+ for(const id of ['logo','preview']){
+  const d=docs.get(id);
+  const bytes=await storageRead(admin,bucket,d.key);
+  assert.ok(bytes&&bytes.length===d.size&&digest(bytes)===d.digest,'source integrity');
+  const filename=id+'.bin';
+  await fs.writeFile(join(backupDir,filename),bytes,{mode:0o600,flag:'wx'});
+  entries.push({id,kind:d.kind,order:d.order,factory:d.factory,generation:d.generation,key:d.key,digest:d.digest,size:d.size,filename});
+ }
+ const manifest=Buffer.from(JSON.stringify({scope:'PANOKIT_SYNTHETIC_LAB',entries}));
+ await fs.writeFile(join(backupDir,'manifest.json'),manifest,{mode:0o600,flag:'wx'});
+ const expectedManifestDigest=digest(manifest);
+ recoveryCheck('manifest-two-objects',entries.length===2);
+ recoveryCheck('backup-files-private',(await Promise.all(['logo.bin','preview.bin','manifest.json'].map(async n=>((await fs.stat(join(backupDir,n))).mode&0o777)===0o600))).every(Boolean));
+ const validate=async()=>{
+  const raw=await fs.readFile(join(backupDir,'manifest.json'));
+  if(digest(raw)!==expectedManifestDigest)throw Error('manifest digest mismatch');
+  const parsed=JSON.parse(raw);
+  assert.equal(parsed.scope,'PANOKIT_SYNTHETIC_LAB');
+  assert.deepEqual(parsed.entries,entries);
+  const all=[];
+  for(const e of parsed.entries){
+   assert.ok(['logo.bin','preview.bin'].includes(e.filename));
+   const b=await fs.readFile(join(backupDir,e.filename));
+   if(b.length!==e.size||digest(b)!==e.digest)throw Error('object digest mismatch');
+   all.push({e,b});
+  }
+  return all;
+ };
+ const original=await fs.readFile(join(backupDir,'logo.bin'));
+ await fs.writeFile(join(backupDir,'logo.bin'),Buffer.alloc(original.length,0));
+ await assert.rejects(validate,/object digest mismatch/);
+ recoveryCheck('corrupt-object-rejected-before-restore',true);
+ await fs.writeFile(join(backupDir,'logo.bin'),original);
+ await fs.writeFile(join(backupDir,'manifest.json'),Buffer.from('{}'));
+ await assert.rejects(validate,/manifest digest mismatch/);
+ recoveryCheck('corrupt-manifest-rejected-before-restore',true);
+ await fs.writeFile(join(backupDir,'manifest.json'),manifest);
+ const verified=await validate();
+ const restored=await admin.storage.createBucket(restoreBucket,{public:false,fileSizeLimit:2000000,allowedMimeTypes:['application/pdf']});
+ recoveryCheck('distinct-private-restore-target',!restored.error&&restoreBucket!==bucket);
+ const restoredInfo=await admin.storage.getBucket(restoreBucket);
+ recoveryCheck('restored-bucket-private',!restoredInfo.error&&restoredInfo.data.public===false);
+ for(const {e,b} of verified){
+  const up=await admin.storage.from(restoreBucket).upload(e.key,b,{contentType:'application/pdf',upsert:false});
+  assert.ok(!up.error,'restore upload failed');
+ }
+ recoveryCheck('restored-content-digests',(await Promise.all(entries.map(async e=>digest(await storageRead(admin,restoreBucket,e.key)??Buffer.alloc(0))===e.digest))).every(Boolean));
+ recoveryCheck('restored-objects-default-deny-anonymous',(await Promise.all(entries.map(e=>storageRead(anon,restoreBucket,e.key)))).every(b=>b===null));
+ recoveryCheck('restored-objects-default-deny-authenticated',(await Promise.all(entries.map(e=>storageRead(W.client,restoreBucket,e.key)))).every(b=>b===null));
+ const replay=await admin.storage.from(restoreBucket).upload(entries[0].key,Buffer.from('replacement'),{contentType:'application/pdf',upsert:false});
+ recoveryCheck('restore-replay-cannot-overwrite',Boolean(replay.error)&&digest(await storageRead(admin,restoreBucket,entries[0].key)??Buffer.alloc(0))===entries[0].digest);
+ recoveryCheck('source-objects-unchanged',(await Promise.all(entries.map(async e=>digest(await storageRead(admin,bucket,e.key)??Buffer.alloc(0))===e.digest))).every(Boolean));
+ assert.equal(recovered,12);
+ console.log('A4_STORAGE_BACKUP_RESTORE_LAB_PASS',JSON.stringify({checks:recovered,objects:entries.length,manifestDigest:expectedManifestDigest,elapsedMs:Math.round(performance.now()-began)}));
+}finally{
+ await fs.rm(backupDir,{recursive:true,force:true});
+ await assert.rejects(fs.stat(backupDir),e=>e.code==='ENOENT');
+ console.log('STORAGE_RECOVERY_LOCAL_CLEANUP_PASS');
+}
