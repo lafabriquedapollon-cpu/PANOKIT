@@ -181,20 +181,57 @@ console.log('A3_SERVER_DOCUMENT_ACCESS_LAB_PASS',checked);
 await import('reflect-metadata');
 const {Controller,Get,Req,Res,Module}=await import('@nestjs/common');
 const {NestFactory}=await import('@nestjs/core');
-function createHttpLabModule(readDocument){
+// Optional bounded HTTP admission for the isolated LAB. Global per-instance
+// quota only; no IP/token keyed state, no distributed limit claim.
+function createHttpLabModule(readDocument,limits=null){
+ let inflight=0,windowStart=null,used=0;
+ const emit=event=>{if(limits)limits.audit(event);};
+ const admit=()=>{
+  if(!limits)return 'ok';
+  const now=limits.now();
+  if(windowStart===null||now-windowStart>=limits.windowMs){windowStart=now;used=0;}
+  if(used>=limits.maxRequests)return 'rate';
+  used++;
+  if(inflight>=limits.maxInflight)return 'busy';
+  return 'ok';
+ };
+ async function boundedRead(token,id){
+  if(!limits)return await readDocument(token,id);
+  inflight++;
+  const work=Promise.resolve().then(()=>readDocument(token,id)).catch(()=>({status:'internal'})).finally(()=>{inflight--;});
+  let timer;
+  try{return await Promise.race([work,new Promise(resolve=>{timer=setTimeout(()=>resolve({status:'timeout'}),limits.deadlineMs);})]);}
+  finally{clearTimeout(timer);}
+ }
+
 class DocumentHttpLabController {
  async read(req,res){
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
-  const deny=()=>res.status(404).json({error:'not_found'});
+  const deny=()=>{emit('denied');return res.status(404).json({error:'not_found'});};
+  const admission=admit();
+  if(admission!=='ok'){
+   emit(admission);
+   res.setHeader('Retry-After',String(Math.max(1,Math.ceil(limits.windowMs/1000))));
+   return res.status(429).json({error:'busy'});
+  }
+  if(limits&&(req.headers['transfer-encoding']!==undefined||
+     (req.headers['content-length']!==undefined&&req.headers['content-length']!=='0')))return deny();
   const raw=req.rawHeaders??[];
   const authCount=raw.filter((v,i)=>i%2===0&&v.toLowerCase()==='authorization').length;
   const auth=req.headers.authorization;
   if(req.method!=='GET'||req.originalUrl.includes('?')||authCount!==1||
     typeof auth!=='string'||auth.length>8192||!/^Bearer [A-Za-z0-9._~-]+$/.test(auth))return deny();
   const id=req.params.id;
-  const result=await readDocument(auth.slice(7),id);
-  if(result.status!=='allowed')return deny();
+  const result=await boundedRead(auth.slice(7),id);
+  if(limits&&(result?.status==='timeout'||result?.status==='internal')){
+   emit(result.status);return res.status(503).json({error:'unavailable'});
+  }
+  if(result?.status!=='allowed')return deny();
+  if(limits&&(!Buffer.isBuffer(result.bytes)||result.bytes.length<1||result.bytes.length>limits.maxBytes)){
+   emit('size');return res.status(503).json({error:'unavailable'});
+  }
+  emit('allowed');
   res.setHeader('Content-Type','application/pdf');
   res.setHeader('Content-Disposition','attachment; filename="document.pdf"');
   return res.status(200).send(result.bytes);
@@ -446,6 +483,77 @@ try{
   const beforeHead=aclReads,head=await hit('logo',G.token,{method:'HEAD'});
   assert.equal(head.status,404);headers(head,'head-denied');assert.equal((await head.arrayBuffer()).byteLength,0);
   assert.equal(aclReads,beforeHead);mark('head-denied');
+
+ // HTTP robustness: actual persistent read path plus deterministic fault
+ // injection. Limits are LAB candidates, not production sizing.
+ let clock=0,mode='normal',calls=0,robustChecked=0;
+ let release,started,settled;
+ const events=[];
+ const robustRead=async(token,id)=>{
+  calls++;
+  if(mode==='throw')throw Error('SYNTHETIC_PRIVATE_ERROR');
+  if(mode==='oversize')return {status:'allowed',bytes:Buffer.alloc(2000001)};
+  if(mode==='hold'){
+   started();await new Promise(resolve=>{release=resolve;});
+   try{return await normal(token,id);}finally{settled();}
+  }
+  return await normal(token,id);
+ };
+ const robust=await NestFactory.create(createHttpLabModule(robustRead,{
+  now:()=>clock,windowMs:1000,maxRequests:4,maxInflight:1,deadlineMs:2000,maxBytes:2000000,
+  audit:event=>events.push(event)
+ }),{logger:false,bodyParser:false,abortOnError:false});
+ try{
+  await robust.listen(0,'127.0.0.1');
+  const addr=robust.getHttpServer().address();assert.equal(addr.address,'127.0.0.1');
+  const url='http://127.0.0.1:'+addr.port+'/lab/documents/';
+  const hit=(id='logo',token=G.token,headers={})=>fetch(url+id,{redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+token,...headers}});
+  const mark=name=>{robustChecked++;console.log('HTTP_ROBUSTNESS_PASS',name);};
+  const reset=()=>{clock+=1000;};
+  const expect=async(r,status,body,name)=>{
+   assert.equal(r.status,status,name);assert.equal(r.headers.get('cache-control'),'private, no-store',name);
+   assert.equal(r.headers.get('x-content-type-options'),'nosniff',name);
+   if(status===200)assert.equal(digest(Buffer.from(await r.arrayBuffer())),docs.get('logo').digest,name);
+   else{assert.deepEqual(await r.json(),body,name);assert.equal(r.headers.get('content-disposition'),null,name);}
+   if(status===429)assert.equal(r.headers.get('retry-after'),'1',name);
+  };
+  const ok=async(name)=>{await expect(await hit(),200,null,name);mark(name);};
+  await ok('persistent-read-positive');
+  const beforeRate=calls;
+  for(let i=0;i<3;i++)await expect(await hit(),200,null,'quota-within-window');
+  assert.equal(calls,beforeRate+3);mark('quota-within-window');
+  await expect(await hit(),429,{error:'busy'},'rate-denial');
+  assert.equal(calls,beforeRate+3);mark('rate-denial-before-adapter');
+  reset();await ok('quota-reset');
+  reset();const beforeInvalid=calls;
+  await expect(await hit('logo?role=guest'),404,{error:'not_found'},'invalid-input');
+  assert.equal(calls,beforeInvalid);mark('invalid-input-before-adapter');
+  reset();mode='throw';
+  await expect(await hit(),503,{error:'unavailable'},'exception-redacted');mark('exception-redacted');
+  mode='normal';await ok('exception-releases-slot');
+  reset();mode='oversize';
+  await expect(await hit(),503,{error:'unavailable'},'oversize');mark('oversize-response-denied');
+  mode='normal';await ok('oversize-releases-slot');
+  reset();mode='hold';
+  const ready=new Promise(resolve=>{started=resolve;});
+  const finished=new Promise(resolve=>{settled=resolve;});
+  const pending=hit();await ready;
+  try{
+   const beforeBusy=calls;
+   await expect(await hit(),429,{error:'busy'},'concurrent-cap');
+   assert.equal(calls,beforeBusy);mark('concurrent-cap');
+   await expect(await pending,503,{error:'unavailable'},'deadline');mark('deadline-no-bytes');
+   await expect(await hit(),429,{error:'busy'},'slot-retained');
+   assert.equal(calls,beforeBusy);mark('timed-out-work-retains-slot');
+  }finally{release();await finished;}
+  mode='normal';reset();await ok('recovery-after-work-settles');
+  assert.deepEqual(new Set(events),new Set(['allowed','rate','denied','internal','size','busy','timeout']));
+  assert.ok(events.every(e=>['allowed','rate','denied','internal','size','busy','timeout'].includes(e)));
+  mark('audit-enum-only');
+  assert.equal(robustChecked,14);
+  console.log('A4_HTTP_ROBUSTNESS_LAB_PASS',robustChecked);
+ }finally{await robust.close();}
+
   aclDb.close();aclDb=null;
   await no('closed-database','logo',G.token);
   assert.equal(httpAclChecked,17);
