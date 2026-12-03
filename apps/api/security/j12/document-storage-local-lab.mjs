@@ -260,6 +260,130 @@ try{
  console.log('A3_NEST_DOCUMENT_HTTP_LAB_PASS',httpChecked);
 }finally{await nest.close();}
 
+
+// Persistent ACL contract LAB: SQLite file, synthetic metadata only.
+// No PostgreSQL/RLS migration or hosted project access. One joined statement
+// per snapshot; revisions detect committed update/regrant between reads.
+const {DatabaseSync}=await import('node:sqlite');
+const aclFs=await import('node:fs/promises');
+const aclPath=await import('node:path');
+const aclOs=await import('node:os');
+const aclDir=await aclFs.mkdtemp(aclPath.join(aclOs.tmpdir(),'panokit-acl-lab-'));
+const aclFile=aclPath.join(aclDir,'permissions.sqlite');
+let aclDb,aclWriter;
+let persistenceChecked=0;
+const aclMark=(name)=>{persistenceChecked++;console.log('PERSISTENCE_ACL_PASS',name);};
+try{
+ assert.equal((await aclFs.stat(aclDir)).mode&0o777,0o700);
+ aclDb=new DatabaseSync(aclFile);
+ aclDb.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=1000;');
+ aclDb.exec('CREATE TABLE scopes(uid TEXT PRIMARY KEY, payload TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0)) STRICT; CREATE TABLE docs(id TEXT PRIMARY KEY, payload TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0)) STRICT; CREATE TABLE grants(uid TEXT NOT NULL REFERENCES scopes(uid), doc TEXT NOT NULL REFERENCES docs(id), payload TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0), PRIMARY KEY(uid,doc)) STRICT;');
+ const insertScope=aclDb.prepare('INSERT INTO scopes(uid,payload) VALUES (?,?)');
+ const insertDoc=aclDb.prepare('INSERT INTO docs(id,payload) VALUES (?,?)');
+ const insertGrant=aclDb.prepare('INSERT INTO grants(uid,doc,payload) VALUES (?,?,?)');
+ aclDb.exec('BEGIN');
+ for(const [uid,s] of scopes)insertScope.run(uid,JSON.stringify(s));
+ for(const [id,d] of docs)insertDoc.run(id,JSON.stringify(d));
+ for(const g of grants.values())if(scopes.has(g.uid))insertGrant.run(g.uid,g.doc,JSON.stringify(g));
+ aclDb.exec('COMMIT');
+ aclDb.close();aclDb=new DatabaseSync(aclFile);
+ aclDb.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=1000;');
+ aclWriter=new DatabaseSync(aclFile);
+ aclWriter.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=1000;');
+ const query=aclDb.prepare('SELECT s.payload AS scope,d.payload AS document,g.payload AS entitlement,s.revision AS sr,d.revision AS dr,g.revision AS gr FROM scopes s JOIN grants g ON g.uid=s.uid JOIN docs d ON d.id=g.doc WHERE s.uid=? AND d.id=?');
+ const lookupSnapshot=async(uid,id)=>query.get(uid,id)??null;
+ const setGrant=(uid,id,payload)=>aclWriter.prepare('UPDATE grants SET payload=?,revision=revision+1 WHERE uid=? AND doc=?').run(JSON.stringify(payload),uid,id);
+ const originalLogo=grants.get(G.uid+':logo');
+ const originalBat=grants.get(G.uid+':bat');
+ const denied=()=>({status:'denied'});
+ // Per-call closures keep independent requests isolated. The existing guard
+ // remains the sole role/category/order decision. The second joined snapshot
+ // must match byte-for-byte including revisions before any bytes are returned.
+ function persistentRead({snapshot,readObject,identity}){
+  return async(token,id)=>{
+   try{
+    if(typeof token!=='string'||!token||typeof id!=='string'||!(/^[a-z0-9-]{1,64}$/).test(id))return denied();
+    const uid=await identity(token);
+    if(typeof uid!=='string'||!uid)return denied();
+    const first=await snapshot(uid,id);
+    if(!first)return denied();
+    const fingerprint=JSON.stringify(first);
+    const s=JSON.parse(first.scope),d=JSON.parse(first.document),g=JSON.parse(first.entitlement);
+    const read=createDocumentReadLab({
+     verifyIdentity:async value=>value===token?uid:null,
+     lookupScope:who=>who===uid?s:null,
+     lookupDocument:doc=>doc===id?d:null,
+     lookupGrant:(who,doc)=>who===uid&&doc===id?g:null,
+     now:()=>time,
+     download:async objectKey=>{
+      const bytes=await readObject(objectKey);
+      const last=await snapshot(uid,id);
+      if(!last||JSON.stringify(last)!==fingerprint)return null;
+      return bytes;
+     }
+    });
+    return await read(token,id);
+   }catch{return denied();}
+  };
+ }
+ const identify=async token=>{const r=await anon.auth.getUser(token);return r.error?null:r.data.user?.id;};
+ let aclReads=0;
+ const objectRead=async key=>{aclReads++;return await download(admin,key);};
+ const makeRead=(overrides={})=>persistentRead({snapshot:lookupSnapshot,readObject:objectRead,identity:identify,...overrides});
+ const normal=makeRead();
+ async function permit(name,who,id,read=normal){
+  const before=aclReads,r=await read(who.token,id);
+  assert.equal(r.status,'allowed',name);assert.equal(aclReads,before+1,name);
+  assert.equal(digest(r.bytes),docs.get(id).digest,name);aclMark(name);
+ }
+ async function reject(name,who,id,read=normal,reads=0){
+  const before=aclReads,r=await read(who.token,id);
+  assert.deepEqual(r,{status:'denied'},name);assert.equal(aclReads,before+reads,name);aclMark(name);
+ }
+ await permit('reopened-database-guest-logo',G,'logo');
+ await permit('guest-bat',G,'bat');
+ await permit('workshop-assigned-preview',W,'preview');
+ await reject('wrong-category',W,'logo');
+ await reject('foreign-order',G,'foreign-logo');
+ await reject('wrong-factory',W,'wrong-factory');
+ await reject('missing-grant',G,'no-grant');
+ await reject('no-scope',X,'logo');
+ await reject('invalid-token',{token:'invalid-fixture-token'},'logo');
+ await reject('stale-generation',G,'stale-generation');
+ setGrant(G.uid,'logo',{...originalLogo,revoked:true});
+ await reject('committed-revocation',G,'logo');
+ setGrant(G.uid,'logo',originalLogo);
+ await reject('revocation-during-read',G,'logo',makeRead({readObject:async key=>{
+  const b=await objectRead(key);setGrant(G.uid,'logo',{...originalLogo,revoked:true});return b;
+ }}),1);
+ setGrant(G.uid,'logo',originalLogo);
+ await reject('revoke-regrant-aba-during-read',G,'logo',makeRead({readObject:async key=>{
+  const b=await objectRead(key);setGrant(G.uid,'logo',{...originalLogo,revoked:true});setGrant(G.uid,'logo',originalLogo);return b;
+ }}),1);
+ await reject('first-snapshot-failure',G,'logo',makeRead({snapshot:async()=>{throw Error('synthetic database unavailable');}}));
+ let snapshots=0;
+ await reject('second-snapshot-failure',G,'logo',makeRead({snapshot:async(uid,id)=>{
+  if(++snapshots===2)throw Error('synthetic database unavailable');return await lookupSnapshot(uid,id);
+ }}),1);
+ const concurrent=await Promise.all([normal(G.token,'bat'),normal(W.token,'preview'),normal(W.token,'bat'),normal(X.token,'logo')]);
+ assert.deepEqual(concurrent.map(r=>r.status),['allowed','allowed','denied','denied']);
+ assert.equal(digest(concurrent[0].bytes),docs.get('bat').digest);
+ assert.equal(digest(concurrent[1].bytes),docs.get('preview').digest);aclMark('concurrent-requests-isolated');
+ aclWriter.exec('BEGIN IMMEDIATE');
+ try{
+  setGrant(G.uid,'bat',{...originalBat,revoked:true});
+  await permit('uncommitted-write-invisible',G,'bat');
+ }finally{aclWriter.exec('ROLLBACK');}
+ await permit('rollback-preserves-entitlement',G,'bat');
+ aclDb.close();aclDb=null;
+ await reject('closed-database-fails-closed',G,'logo');
+ assert.equal(persistenceChecked,19);
+ console.log('A3_PERSISTENT_ACL_LAB_PASS',persistenceChecked);
+}finally{
+ try{aclWriter?.close();}finally{try{aclDb?.close();}finally{await aclFs.rm(aclDir,{recursive:true,force:true});}}
+}
+console.log('A3_PERSISTENT_ACL_CLEANUP_PASS');
+
 // Recovery rehearsal of actual local Storage objects. No hosted environment,
 // no deletion of originals, no backup published as CI artifact.
 const fs=await import('node:fs/promises');
