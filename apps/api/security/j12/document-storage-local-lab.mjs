@@ -775,6 +775,107 @@ try{
  }
  console.log('A4_SHARED_QUOTA_CLEANUP_PASS');
 
+
+ // Crash recovery LAB: a supervisor owns exact child handles. Only an observed
+ // child exit permits reclamation; elapsed time, PID probing and client input
+ // are never sufficient. No distributed failure detector or hosted DB.
+ const {spawn}=await import('node:child_process');
+ const crashFile=aclPath.join(aclDir,'crash-quota.sqlite');
+ const supervisor=new DatabaseSync(crashFile);
+ let crashChecked=0;
+ const crashMark=name=>{crashChecked++;console.log('CRASH_QUOTA_PASS',name);};
+ const workers=new Map();
+ const childSource=[
+  "import {DatabaseSync} from 'node:sqlite';",
+  "const [file,owner,claim,mode]=process.argv.slice(1);",
+  "const db=new DatabaseSync(file);db.exec('PRAGMA busy_timeout=1000;');",
+  "db.exec('BEGIN IMMEDIATE');",
+  "const current=db.prepare('SELECT count(*) AS n FROM claims').get().n;",
+  "if(current){db.exec('ROLLBACK');console.log('BUSY');db.close();process.exit(0);}",
+  "db.prepare('INSERT INTO claims(id,owner) VALUES (?,?)').run(claim,owner);",
+  "if(mode==='uncommitted'){console.log('UNCOMMITTED');setInterval(()=>{},1000);}",
+  "else{db.exec('COMMIT');console.log('CLAIMED');setInterval(()=>{},1000);}"
+ ].join('\n');
+ function launch(mode='committed'){
+  const owner=randomBytes(16).toString('hex'),claim=randomBytes(16).toString('hex');
+  // Only fixed local synthetic source and arguments; no inherited service keys.
+  const child=spawn(process.execPath,['--input-type=module','-e',childSource,crashFile,owner,claim,mode],{stdio:['ignore','pipe','pipe'],env:{},shell:false});
+  const record={owner,claim,child,exited:false};
+  workers.set(owner,record);
+  record.exit=new Promise((resolve,reject)=>{
+   child.once('error',reject);
+   child.once('exit',(code,signal)=>{record.exited=true;resolve({code,signal});});
+  });
+  // Keep failure promises handled even before the harness awaits them.
+  record.exit.catch(()=>{});
+  record.ready=new Promise((resolve,reject)=>{
+   let output='';
+   const timer=setTimeout(()=>{cleanup();reject(Error('child readiness timeout'));},5000);
+   function cleanup(){clearTimeout(timer);child.stdout.off('data',data);child.off('exit',early);child.off('error',fail);}
+   function data(chunk){
+    output+=chunk.toString();
+    const line=output.split('\n')[0].trim();
+    if(output.includes('\n')&&['CLAIMED','BUSY','UNCOMMITTED'].includes(line)){cleanup();resolve(line);}
+   }
+   function early(){cleanup();reject(Error('child exited before readiness'));}
+   function fail(e){cleanup();reject(e);}
+   child.stdout.on('data',data);child.once('exit',early);child.once('error',fail);
+  });
+  record.ready.catch(()=>{});
+  return record;
+ }
+ const countClaims=()=>supervisor.prepare('SELECT count(*) AS n FROM claims').get().n;
+ function recover(owner){
+  const record=workers.get(owner);
+  if(!record||!record.exited)return {status:'denied',removed:0};
+  let tx=false;
+  try{
+   supervisor.exec('BEGIN IMMEDIATE');tx=true;
+   const removed=Number(supervisor.prepare('DELETE FROM claims WHERE id=? AND owner=?').run(record.claim,record.owner).changes);
+   supervisor.exec('COMMIT');tx=false;
+   return {status:'ok',removed};
+  }catch{
+   if(tx)try{supervisor.exec('ROLLBACK');}catch{}
+   return {status:'internal',removed:0};
+  }
+ }
+ async function terminate(record){
+  if(!record.exited)record.child.kill('SIGKILL');
+  const result=await record.exit;
+  assert.equal(result.signal,'SIGKILL');
+ }
+ try{
+  supervisor.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=1000; CREATE TABLE claims(id TEXT PRIMARY KEY,owner TEXT NOT NULL UNIQUE) STRICT;');
+  const first=launch();
+  assert.equal(await first.ready,'CLAIMED');assert.equal(countClaims(),1);crashMark('real-child-committed-claim');
+  assert.deepEqual(recover(first.owner),{status:'denied',removed:0});crashMark('live-owner-not-reclaimed');
+  assert.deepEqual(recover('unknown-owner'),{status:'denied',removed:0});crashMark('unknown-owner-not-reclaimed');
+  const busy=launch();assert.equal(await busy.ready,'BUSY');assert.equal((await busy.exit).code,0);
+  assert.equal(countClaims(),1);crashMark('independent-process-denied-while-occupied');
+  assert.deepEqual(recover(busy.owner),{status:'ok',removed:0});assert.equal(countClaims(),1);crashMark('other-exited-owner-cannot-release');
+  await terminate(first);assert.equal(countClaims(),1);crashMark('crash-leaves-committed-claim');
+  const beforeRecovery=launch();assert.equal(await beforeRecovery.ready,'BUSY');await beforeRecovery.exit;
+  crashMark('no-automatic-unsafe-reclaim');
+  assert.deepEqual(recover(first.owner),{status:'ok',removed:1});assert.equal(countClaims(),0);crashMark('confirmed-exit-reclaimed');
+  const next=launch();assert.equal(await next.ready,'CLAIMED');assert.equal(countClaims(),1);crashMark('replacement-process-admitted');
+  assert.deepEqual(recover(first.owner),{status:'ok',removed:0});assert.equal(countClaims(),1);crashMark('stale-recovery-idempotent');
+  assert.deepEqual(recover(next.owner),{status:'denied',removed:0});crashMark('replacement-owner-protected');
+  await terminate(next);assert.deepEqual(recover(next.owner),{status:'ok',removed:1});assert.equal(countClaims(),0);crashMark('second-crash-recovered');
+  const partial=launch('uncommitted');assert.equal(await partial.ready,'UNCOMMITTED');assert.equal(countClaims(),0);
+  await terminate(partial);assert.equal(countClaims(),0);assert.deepEqual(recover(partial.owner),{status:'ok',removed:0});crashMark('crash-rolls-back-uncommitted-claim');
+  const final=launch();assert.equal(await final.ready,'CLAIMED');await terminate(final);
+  assert.deepEqual(recover(final.owner),{status:'ok',removed:1});assert.equal(countClaims(),0);crashMark('admission-restored-after-rollback');
+  assert.equal(crashChecked,14);console.log('A4_CRASH_QUOTA_LAB_PASS',crashChecked);
+ }finally{
+  try{
+   for(const record of workers.values()){
+    if(!record.exited)record.child.kill('SIGKILL');
+    await record.exit;
+   }
+  }finally{supervisor.close();}
+ }
+ console.log('A4_CRASH_QUOTA_CLEANUP_PASS');
+
   aclDb.close();aclDb=null;
   await no('closed-database','logo',G.token);
   assert.equal(httpAclChecked,17);
