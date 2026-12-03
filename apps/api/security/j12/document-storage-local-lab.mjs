@@ -181,6 +181,7 @@ console.log('A3_SERVER_DOCUMENT_ACCESS_LAB_PASS',checked);
 await import('reflect-metadata');
 const {Controller,Get,Req,Res,Module}=await import('@nestjs/common');
 const {NestFactory}=await import('@nestjs/core');
+function createHttpLabModule(readDocument){
 class DocumentHttpLabController {
  async read(req,res){
   res.setHeader('Cache-Control','private, no-store');
@@ -192,7 +193,7 @@ class DocumentHttpLabController {
   if(req.method!=='GET'||req.originalUrl.includes('?')||authCount!==1||
     typeof auth!=='string'||auth.length>8192||!/^Bearer [A-Za-z0-9._~-]+$/.test(auth))return deny();
   const id=req.params.id;
-  const result=await mediator(auth.slice(7),id);
+  const result=await readDocument(auth.slice(7),id);
   if(result.status!=='allowed')return deny();
   res.setHeader('Content-Type','application/pdf');
   res.setHeader('Content-Disposition','attachment; filename="document.pdf"');
@@ -206,7 +207,9 @@ Req()(DocumentHttpLabController.prototype,'read',0);
 Res()(DocumentHttpLabController.prototype,'read',1);
 class DocumentHttpLabModule {}
 Module({controllers:[DocumentHttpLabController]})(DocumentHttpLabModule);
-const nest=await NestFactory.create(DocumentHttpLabModule,{logger:false,bodyParser:false,abortOnError:false});
+return DocumentHttpLabModule;
+}
+const nest=await NestFactory.create(createHttpLabModule(mediator),{logger:false,bodyParser:false,abortOnError:false});
 let httpChecked=0;
 try{
  await nest.listen(0,'127.0.0.1');
@@ -375,7 +378,80 @@ try{
   await permit('uncommitted-write-invisible',G,'bat');
  }finally{aclWriter.exec('ROLLBACK');}
  await permit('rollback-preserves-entitlement',G,'bat');
- aclDb.close();aclDb=null;
+
+ // Same controller factory, different server-owned adapter. The fault hooks
+ // are selected only by this test harness, never by request data.
+ let activeRead=normal;
+ const httpAcl=await NestFactory.create(createHttpLabModule((token,id)=>activeRead(token,id)),{logger:false,bodyParser:false,abortOnError:false});
+ let httpAclChecked=0;
+ try{
+  await httpAcl.listen(0,'127.0.0.1');
+  const addr=httpAcl.getHttpServer().address();
+  assert.equal(addr.address,'127.0.0.1');
+  const url='http://127.0.0.1:'+addr.port+'/lab/documents/';
+  const hit=(id,token,options={})=>fetch(url+id,{method:options.method??'GET',redirect:'error',signal:AbortSignal.timeout(10000),headers:{...(token?{Authorization:'Bearer '+token}:{}),...options.headers}});
+  const mark=name=>{httpAclChecked++;console.log('HTTP_PERSISTENT_ACL_PASS',name);};
+  const headers=(r,name)=>{
+   assert.equal(r.headers.get('cache-control'),'private, no-store',name);
+   assert.equal(r.headers.get('x-content-type-options'),'nosniff',name);
+  };
+  const success=async(r,id,name)=>{
+   assert.equal(r.status,200,name);headers(r,name);
+   assert.equal(r.headers.get('content-type'),'application/pdf',name);
+   assert.equal(r.headers.get('content-disposition'),'attachment; filename="document.pdf"',name);
+   assert.equal(digest(Buffer.from(await r.arrayBuffer())),docs.get(id).digest,name);
+  };
+  const failure=async(r,name)=>{
+   assert.equal(r.status,404,name);headers(r,name);
+   assert.equal(r.headers.get('content-disposition'),null,name);
+   assert.deepEqual(await r.json(),{error:'not_found'},name);
+  };
+  const yes=async(name,id,who)=>{
+   const before=aclReads;await success(await hit(id,who.token),id,name);
+   assert.equal(aclReads,before+1,name);mark(name);
+  };
+  const no=async(name,id,token,options={},reads=0)=>{
+   const before=aclReads;await failure(await hit(id,token,options),name);
+   assert.equal(aclReads,before+reads,name);mark(name);
+  };
+  await yes('guest-logo','logo',G);
+  await yes('guest-bat','bat',G);
+  await yes('workshop-preview','preview',W);
+  await no('missing-bearer','logo');
+  await no('invalid-bearer','logo','invalid-fixture-token');
+  await no('wrong-role','logo',W.token);
+  await no('foreign-order','foreign-logo',G.token);
+  await no('wrong-factory','wrong-factory',W.token);
+  await no('query-spoof','logo?role=guest',X.token);
+  await no('header-spoof','logo',X.token,{headers:{'x-role':'guest','x-order':'a'}});
+  setGrant(G.uid,'logo',{...originalLogo,revoked:true});
+  await no('committed-revocation','logo',G.token);
+  setGrant(G.uid,'logo',originalLogo);
+  activeRead=makeRead({readObject:async key=>{
+   const b=await objectRead(key);setGrant(G.uid,'logo',{...originalLogo,revoked:true});setGrant(G.uid,'logo',originalLogo);return b;
+  }});
+  try{await no('revoke-regrant-during-download','logo',G.token,{},1);}finally{activeRead=normal;}
+  activeRead=makeRead({snapshot:async()=>{throw Error('synthetic unavailable');}});
+  try{await no('snapshot-failure','logo',G.token);}finally{activeRead=normal;}
+  let httpSnapshots=0;
+  activeRead=makeRead({snapshot:async(uid,id)=>{if(++httpSnapshots===2)throw Error('synthetic unavailable');return await lookupSnapshot(uid,id);}});
+  try{await no('second-snapshot-failure','logo',G.token,{},1);}finally{activeRead=normal;}
+  const beforeConcurrent=aclReads;
+  const responses=await Promise.all([hit('bat',G.token),hit('preview',W.token),hit('bat',W.token),hit('logo',X.token)]);
+  await success(responses[0],'bat','concurrent-guest');
+  await success(responses[1],'preview','concurrent-workshop');
+  await failure(responses[2],'concurrent-wrong-role');
+  await failure(responses[3],'concurrent-no-scope');
+  assert.equal(aclReads,beforeConcurrent+2);mark('concurrent-isolation');
+  const beforeHead=aclReads,head=await hit('logo',G.token,{method:'HEAD'});
+  assert.equal(head.status,404);headers(head,'head-denied');assert.equal((await head.arrayBuffer()).byteLength,0);
+  assert.equal(aclReads,beforeHead);mark('head-denied');
+  aclDb.close();aclDb=null;
+  await no('closed-database','logo',G.token);
+  assert.equal(httpAclChecked,17);
+  console.log('A3_HTTP_PERSISTENT_ACL_LAB_PASS',httpAclChecked);
+ }finally{await httpAcl.close();}
+
  await reject('closed-database-fails-closed',G,'logo');
  assert.equal(persistenceChecked,19);
  console.log('A3_PERSISTENT_ACL_LAB_PASS',persistenceChecked);
