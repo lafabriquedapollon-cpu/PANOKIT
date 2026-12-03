@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluateRetention as evaluate} from './document-retention-lab.mjs';
+const future=2000,now=1000,past=999;
+const expect=(args,status,read,purge)=>{
+ const x=evaluate(...args);
+ assert.deepEqual(x,{status,retentionAllowsRead:read,purgeCandidate:purge});
+ assert(Object.isFrozen(x));
+};
+test('01 ready before expiry',()=>expect(['ready',future,now,false,0,0],'ready',true,false));
+test('02 quarantine cannot be read',()=>expect(['quarantine',future,now,false,0,0],'quarantine',false,false));
+test('03 revoked cannot be read',()=>expect(['revoked',future,now,false,0,0],'revoked',false,false));
+test('04 expiry boundary exact',()=>expect(['ready',now,now,false,0,0],'expired',false,true));
+test('05 expired ready',()=>expect(['ready',past,now,false,0,0],'expired',false,true));
+test('06 expired quarantine',()=>expect(['quarantine',past,now,false,0,0],'expired',false,true));
+test('07 expired revoked',()=>expect(['revoked',past,now,false,0,0],'expired',false,true));
+test('08 legal hold prevents purge not expiry',()=>expect(['ready',past,now,true,0,0],'expired',false,false));
+test('09 active reference prevents purge',()=>expect(['ready',past,now,false,1,0],'expired',false,false));
+test('10 active lease prevents purge',()=>expect(['ready',past,now,false,0,1],'expired',false,false));
+test('11 future hold does not grant additional rights',()=>expect(['quarantine',future,now,true,0,0],'quarantine',false,false));
+test('12 unknown state fails closed',()=>expect(['public',future,now,false,0,0],'invalid',false,false));
+test('13 missing expiry fails closed',()=>expect(['ready',undefined,now,false,0,0],'invalid',false,false));
+test('14 invalid clock fails closed',()=>expect(['ready',future,NaN,false,0,0],'invalid',false,false));
+test('15 unknown hold fails closed',()=>expect(['ready',past,now,undefined,0,0],'invalid',false,false));
+test('16 negative count fails closed',()=>expect(['ready',past,now,false,-1,0],'invalid',false,false));
+test('17 fractional lease fails closed',()=>expect(['ready',past,now,false,0,0.5],'invalid',false,false));
+test('18 string timestamp fails closed',()=>expect(['ready','999',now,false,0,0],'invalid',false,false));
+test('19 no deletion or download grant returned',()=>assert.deepEqual(Object.keys(evaluate('ready',past,now,false,0,0)).sort(),['purgeCandidate','retentionAllowsRead','status']));

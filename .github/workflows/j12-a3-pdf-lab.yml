@@ -7,8 +7,38 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
+      - name: Checkout LAB source only
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Node 22 exact
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - run: echo "LAB_NODE22=$(dirname "$(dirname "$(command -v node)")")" >> "$GITHUB_ENV"
+      - name: Node 24 exact
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.13.1'
+      - run: echo "LAB_NODE24=$(dirname "$(dirname "$(command -v node)")")" >> "$GITHUB_ENV"
+      - name: Frozen dependency installation and exact LAB sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v24.13.1
+          npm install --prefix "$RUNNER_TEMP/panokit-pnpm" --ignore-scripts --no-audit --no-fund pnpm@10.22.0
+          "$RUNNER_TEMP/panokit-pnpm/node_modules/.bin/pnpm" --filter @panokit/web... install --frozen-lockfile
+          sha256sum -c <<'HASH'
+          3a7948bb92b54f73c55dc4ff7a2818d3abbe23251a6c64078f21362ba63d3064  apps/api/security/j12/document-admission-lab.mjs
+          fd1fc515c2772662c51ce6ddd3603a29245747536963720bd427c639b48186cf  apps/api/security/j12/document-admission-lab.test.mjs
+          5d8668345ffb0fc2d7ff22fd0a76f52ecd2e1e564972ac3ba55e178442287894  apps/api/security/j12/document-retention-lab.mjs
+          3b978c08568c4b9c32cf80e12d32fe0b27f1f415414056cbfb79c8a643486894  apps/api/security/j12/document-retention-lab.test.mjs
+          ffa88662bf2e1e2762b98893a60ea27e4af20e37aa1ff57e41c463d7fe638085  apps/api/security/j12/document-svg-preview-lab.mjs
+          8a8c395ae9ff4bb16f91652bd14340e02a66448d0863baa4459227fdee171b90  apps/api/security/j12/document-svg-preview-lab.test.mjs
+          HASH
+          echo SIX_SOURCE_HASHES_PASS
       - name: Install runner-only tools
         run: |
           set -euxo pipefail
@@ -337,3 +367,68 @@ jobs:
           PY
           sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; ulimit -f 128; exec python3 /input/batch.py'
           echo PDF_GATE_BATCH_LAB_PASS
+
+          # Same isolated LAB runner, identical inputs: admission -> type-specific gate -> synthetic preview.
+          mkdir "$d/in/svg"
+          cp apps/api/security/j12/*.mjs "$d/in/svg/"
+          chmod 755 "$d/in/svg"
+          chmod 644 "$d/in/svg/"*.mjs
+          deps="$(realpath node_modules/.pnpm)"
+          sharp="$(realpath apps/web/node_modules/sharp)"
+          case "$sharp" in "$deps/"*) ;; *) exit 1;; esac
+          sharp_rel="${sharp#"$deps/"}"
+          cat > "$d/in/svg/integrated.mjs" <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync,existsSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {createRequire} from 'node:module';
+          import {execFileSync} from 'node:child_process';
+          import {inspectOriginal} from './document-admission-lab.mjs';
+          import {evaluateRetention} from './document-retention-lab.mjs';
+          import {previewSvg} from './document-svg-preview-lab.mjs';
+          const sharp=createRequire(import.meta.url)(process.env.LAB_SHARP_PATH);
+          assert.equal(sharp.versions.sharp,'0.35.5');
+          sharp.cache(false);sharp.concurrency(1);
+          const hash=b=>createHash('sha256').update(b).digest('hex');
+          const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="12"><rect x="0" y="0" width="16" height="12" fill="#ff0000"/></svg>');
+          function admission(mime,b){
+            const a=inspectOriginal(mime,b);
+            assert.equal(a.status,'quarantine_only');
+            assert.equal(a.sha256,hash(b));
+            assert.equal(a.renderable,false);assert.equal(a.downloadable,false);assert.equal(a.manufacturable,false);
+            assert.equal(evaluateRetention('quarantine',2000,1000,false,0,0).retentionAllowsRead,false);
+            return a;
+          }
+          const sa=admission('image/svg+xml',svg);
+          const p=await previewSvg(svg,async s=>{
+            const {data,info}=await sharp(Buffer.from(s),{limitInputPixels:1048576,failOn:'warning'}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+            return {data,width:info.width,height:info.height,channels:info.channels};
+          });
+          assert.equal(p.status,'preview_lab');assert.equal(p.sourceDigest,sa.sha256);
+          assert.equal(p.manufacturable,false);assert.equal(p.sha256,hash(Buffer.from(p.pngBase64,'base64')));
+          assert.equal(inspectOriginal('application/pdf',svg).status,'denied');
+          const gate=name=>execFileSync('/usr/bin/python3',['-c','import gate,sys; print(gate.gate(sys.argv[1]))',name],{cwd:'/input',encoding:'utf8',timeout:6000,maxBuffer:65536}).trim().split('\n').at(-1);
+          const label=process.version.startsWith('v22.')?'22':'24';
+          for(const name of ['sample','action','attachment','encrypted','truncated']){
+            const file='/input/'+name+'.pdf',b=readFileSync(file),a=admission('application/pdf',b),decision=gate(name);
+            const out='/output/integrated-'+label+'-'+name;
+            if(name==='sample'){
+              assert.equal(decision,'candidate');
+              execFileSync('/usr/bin/pdftoppm',['-f','1','-l','1','-singlefile','-scale-to','128','-png',file,out],{timeout:5000,maxBuffer:65536});
+              const png=readFileSync(out+'.png');
+              assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+              assert.equal(png.readUInt32BE(16),128);assert.equal(png.readUInt32BE(20),128);
+              assert.equal(a.sha256,hash(readFileSync(file)));
+              assert.equal(a.renderable,false);assert.equal(a.manufacturable,false);
+            }else{
+              assert.notEqual(decision,'candidate');
+              assert.equal(existsSync(out+'.png'),false);
+            }
+          }
+          console.log('INTEGRATED_QUARANTINE_PIPELINE_PASS',process.version);
+          JS
+          for runtime in "$LAB_NODE22" "$LAB_NODE24"; do
+            test -x "$runtime/bin/node"
+            timeout --kill-after=2s 45s sudo bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /runtime/bin:/usr/bin:/bin --setenv HOME /tmp --setenv TMPDIR /tmp --setenv FONTCONFIG_FILE /input/fonts.conf --setenv PYTHONDONTWRITEBYTECODE 1 --setenv LAB_SHARP_PATH "/deps/$sharp_rel" --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$runtime" /runtime --ro-bind "$deps" /deps --ro-bind "$d/in" /input --bind "$d/out" /output --chdir /tmp -- /bin/sh -ec 'test "$(id -u)" = 65534; test ! -w /input; test ! -w /deps; test ! -e /home/runner; test "$(grep -c : /proc/net/dev)" = 1; ulimit -t 20; ulimit -f 8192; node --max-old-space-size=128 --test --test-concurrency=1 /input/svg/*.test.mjs; node --max-old-space-size=128 /input/svg/integrated.mjs'
+          done
+          echo SVG_PDF_COMMON_LAB_PASS

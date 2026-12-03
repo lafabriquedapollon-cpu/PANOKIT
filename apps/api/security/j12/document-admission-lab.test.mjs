@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {inspectOriginal,MAX_ORIGINAL_BYTES} from './document-admission-lab.mjs';
+const svg='image/svg+xml',pdf='application/pdf';
+const b=s=>Buffer.from(s);
+const deny=(mime,bytes)=>assert.deepEqual(inspectOriginal(mime,bytes),{status:'denied'});
+const quarantine=(mime,bytes)=>{
+ const result=inspectOriginal(mime,bytes);
+ assert.deepEqual(result,{status:'quarantine_only',mime,size:bytes.length,
+  sha256:createHash('sha256').update(bytes).digest('hex'),renderable:false,downloadable:false,manufacturable:false});
+ assert(Object.isFrozen(result));
+};
+test('01 SVG candidate quarantined',()=>quarantine(svg,b('<svg xmlns="http://www.w3.org/2000/svg"/>')));
+test('02 PDF candidate quarantined',()=>quarantine(pdf,b('%PDF-1.7\nsynthetic fixture')));
+test('03 PDF 2.0 header quarantined',()=>quarantine(pdf,b('%PDF-2.0\r\nfixture')));
+test('04 SVG leading whitespace quarantined',()=>quarantine(svg,b(' \n<svg/>')));
+test('05 PDF mislabeled SVG rejected',()=>deny(svg,b('%PDF-1.7\nfixture')));
+test('06 SVG mislabeled PDF rejected',()=>deny(pdf,b('<svg/>')));
+test('07 unsupported MIME rejected',()=>deny('text/html',b('<svg/>')));
+test('08 missing MIME rejected',()=>deny(undefined,b('<svg/>')));
+test('09 MIME parameters rejected',()=>deny(svg+';charset=utf-8',b('<svg/>')));
+test('10 non-Buffer rejected',()=>deny(svg,new Uint8Array(b('<svg/>'))));
+test('11 empty rejected',()=>deny(pdf,Buffer.alloc(0)));
+test('12 oversized rejected',()=>deny(pdf,Buffer.alloc(MAX_ORIGINAL_BYTES+1)));
+test('13 max size quarantined',()=>{const x=Buffer.alloc(MAX_ORIGINAL_BYTES,32);b('%PDF-1.7\n').copy(x);quarantine(pdf,x)});
+test('14 invalid UTF8 rejected',()=>deny(svg,Buffer.concat([b('<svg>'),Buffer.from([255])])));
+test('15 null byte rejected',()=>deny(svg,b('<svg>\0</svg>')));
+test('16 root prefix not exact rejected',()=>deny(svg,b('<svgx/>')));
+test('17 unsupported XML declaration fails closed',()=>deny(svg,b('<?xml version="1.0"?><svg/>')));
+test('18 HTML rejected',()=>deny(svg,b('<html/>')));
+test('19 PDF header not at start rejected',()=>deny(pdf,b(' \n%PDF-1.7\n')));
+test('20 PDF unsupported version rejected',()=>deny(pdf,b('%PDF-9.9\n')));
+test('21 PDF missing header delimiter rejected',()=>deny(pdf,b('%PDF-1.7x')));
+test('22 malformed but recognizable SVG remains quarantine only',()=>quarantine(svg,b('<svg>')));
+test('23 malformed but recognizable PDF remains quarantine only',()=>quarantine(pdf,b('%PDF-1.7\n')));
+test('24 no raw bytes or filename returned',()=>{const r=inspectOriginal(svg,b('<svg/>'));assert.deepEqual(Object.keys(r).sort(),['downloadable','manufacturable','mime','renderable','sha256','size','status']);});
+test('25 hash binding changes with bytes',()=>assert.notEqual(inspectOriginal(svg,b('<svg/>')).sha256,inspectOriginal(svg,b('<svg />')).sha256));
