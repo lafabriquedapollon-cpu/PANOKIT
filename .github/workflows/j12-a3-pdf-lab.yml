@@ -39,7 +39,7 @@ jobs:
           printf 'invalid PDF\n' > "$d/in/bad.pdf"
           printf 'outside marker\n' > "$d/outside"
           sandbox() {
-            timeout --kill-after=2s 15s sudo bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /tmp --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$d/in" /input --bind "$d/out" /output --chdir /tmp -- "$@"
+            timeout --kill-after=2s "${SANDBOX_TIMEOUT:-15s}" sudo bwrap --unshare-all --die-with-parent --new-session --uid 65534 --gid 65534 --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /tmp --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$d/in" /input --bind "$d/out" /output --chdir /tmp -- "$@"
           }
           chmod 711 "$d"
           chmod 755 "$d/in"
@@ -65,3 +65,87 @@ jobs:
           test ! -e "$d/out/bad-1.png"
           sha256sum "$d/in/sample.pdf" "$d/out/preview-1.png"
           echo PDF_SYNTHETIC_PROBE_PASS
+
+          # Extended LAB: synthetic fixtures only; no customer files or external endpoints.
+          trap 'rm -rf -- "$d"' EXIT
+          sandbox /bin/sh -ec 'test ! -e /outside; test ! -e /input/../outside; if test -r /proc/net/ipv6_route; then awk '"'"'$NF != "lo" {exit 1}'"'"' /proc/net/ipv6_route; fi; echo IPV6_ROUTE_SCOPE_PASS'
+          python3 - "$d/in" <<'PY'
+          from pathlib import Path
+          import sys,zlib
+          p=Path(sys.argv[1])
+          def pdf(objects):
+              b=bytearray(b"%PDF-1.4\n"); offsets=[0]
+              for n,obj in enumerate(objects,1):
+                  offsets.append(len(b)); b+=f"{n} 0 obj\n".encode()+obj+b"\nendobj\n"
+              x=len(b); b+=f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode()
+              for o in offsets[1:]: b+=f"{o:010d} 00000 n \n".encode()
+              b+=f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n".encode()
+              return bytes(b)
+          def stream(data,compressed=False):
+              if compressed: data=zlib.compress(data)
+              return b"<< /Length "+str(len(data)).encode()+(b" /Filter /FlateDecode" if compressed else b"")+b" >>\nstream\n"+data+b"\nendstream"
+          objs=[b"<< /Type /Catalog /Pages 2 0 R >>",b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] /Contents 5 0 R >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 144 72] /Rotate 90 /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
+                stream(b"0 0 0 rg 10 10 30 30 re f\n",True),
+                stream(b"BT /F1 12 Tf 10 25 Td (PANOKIT LAB) Tj ET\n"),
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+          (p/"multipage.pdf").write_bytes(pdf(objs))
+          (p/"empty.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+          (p/"truncated.pdf").write_bytes(b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog")
+          PY
+          sha256sum "$d/in/"*.pdf > "$d/inputs.sha"
+          sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; ulimit -f 4096; exec pdftoppm -f 1 -l 2 -scale-to 128 -png /input/multipage.pdf /output/multi'
+          python3 - "$d/out" <<'PY'
+          import sys,struct,zlib
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          assert sorted(x.name for x in p.glob("multi-*.png"))==["multi-1.png","multi-2.png"]
+          for name,expected in [("multi-1.png",(128,128)),("multi-2.png",(64,128))]:
+              b=(p/name).read_bytes()
+              assert b[:8]==b"\x89PNG\r\n\x1a\n" and b[12:16]==b"IHDR"
+              assert struct.unpack(">II",b[16:24])==expected
+              i=8; data=b""; ended=False
+              while i<len(b):
+                  n=struct.unpack(">I",b[i:i+4])[0]; typ=b[i+4:i+8]; val=b[i+8:i+8+n]
+                  assert i+12+n<=len(b)
+                  assert zlib.crc32(typ+val)&0xffffffff==struct.unpack(">I",b[i+8+n:i+12+n])[0]
+                  if typ==b"IDAT": data+=val
+                  if typ==b"IEND": ended=True
+                  i+=12+n
+              assert ended and i==len(b) and len(zlib.decompress(data))>0
+          print("MULTIPAGE_ROTATION_FLATE_TEXT_PNG_CRC_PASS")
+          PY
+          for fixture in empty truncated; do
+            set +e
+            sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; ulimit -f 4096; exec pdftoppm -f 1 -l 1 -scale-to 128 -png "/input/$1.pdf" "/output/reject-$1"' sh "$fixture"
+            rc=$?
+            set -e
+            test "$rc" = 1
+            test -z "$(find "$d/out" -name "reject-$fixture-*.png" -print)"
+            echo "CORPUS_REJECT_PASS $fixture"
+          done
+          # Exercise kernel-enforced resource ceilings with bounded synthetic workloads.
+          sandbox /bin/sh -ec 'ulimit -v 65536; exec python3 -c "import sys; exec(\"try:\\n bytearray(128*1024*1024)\\nexcept MemoryError:\\n print(\\\"MEMORY_LIMIT_PASS\\\"); sys.exit(0)\\nsys.exit(1)\")"'
+          set +e
+          sandbox /bin/sh -ec 'ulimit -t 1; exec python3 -c "while True: pass"'
+          rc=$?
+          set -e
+          test "$rc" = 137 -o "$rc" = 152
+          echo "CPU_LIMIT_PASS rc=$rc"
+          set +e
+          sandbox /bin/sh -ec 'ulimit -f 128; exec dd if=/dev/zero of=/output/limit-test bs=1024 count=256 status=none'
+          rc=$?
+          set -e
+          test "$rc" != 0
+          test "$rc" != 124
+          test "$(stat -c %s "$d/out/limit-test")" -le 65536
+          echo "FILE_LIMIT_PASS rc=$rc"
+          set +e
+          SANDBOX_TIMEOUT=1s sandbox /bin/sh -ec 'exec sleep 5'
+          rc=$?
+          set -e
+          test "$rc" = 124
+          echo "WALL_TIMEOUT_PASS rc=$rc"
+          sha256sum -c "$d/inputs.sha"
+          echo PDF_EXTENDED_LAB_PASS
