@@ -13,8 +13,14 @@ jobs:
         run: |
           set -euxo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils bubblewrap fontconfig fonts-noto-core python3-cairo python3-gi-cairo gir1.2-pango-1.0 python3-pil
-          dpkg-query -W poppler-utils libpoppler134 bubblewrap
+          sudo apt-get install -y --no-install-recommends poppler-utils bubblewrap qpdf fontconfig fonts-noto-core python3-cairo python3-gi-cairo gir1.2-pango-1.0 python3-pil
+          dpkg-query -W poppler-utils libpoppler134 bubblewrap qpdf
+          for pkg in poppler-utils libpoppler134 bubblewrap qpdf; do
+            installed=$(dpkg-query -W -f='${Version}' "$pkg")
+            candidate=$(apt-cache policy "$pkg" | sed -n 's/^  Candidate: //p')
+            test -n "$candidate" && test "$installed" = "$candidate"
+            echo "APT_CANDIDATE_MATCH $pkg $installed"
+          done
           pdftoppm -v
       - name: Synthetic PDF and isolation probe
         shell: bash
@@ -240,3 +246,94 @@ jobs:
           kill "$witness_pid" || true
           wait "$witness_pid" || true
           echo PDF_FONT_NETWORK_LAB_PASS
+
+          # Inert active-document fixtures and encrypted synthetic document.
+          /usr/bin/python3 - "$d/in/sample.pdf" "$d/in/action.pdf" "$d/in/attachment.pdf" <<'PY'
+          from pathlib import Path
+          import sys
+          sample=Path(sys.argv[1]).read_bytes()
+          def with_catalog(extra):
+              import re
+              objects=re.findall(rb'\d+ 0 obj\n(.*?)\nendobj',sample,re.S)
+              objects[0]=objects[0][:-2]+extra+b" >>"
+              b=bytearray(b"%PDF-1.4\n"); offsets=[0]
+              for n,obj in enumerate(objects,1):
+                  offsets.append(len(b)); b+=f"{n} 0 obj\n".encode()+obj+b"\nendobj\n"
+              x=len(b); b+=f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode()
+              for o in offsets[1:]: b+=f"{o:010d} 00000 n \n".encode()
+              b+=f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n".encode()
+              return bytes(b)
+          Path(sys.argv[2]).write_bytes(with_catalog(b" /OpenAction << /S /Named /N /NextPage >>"))
+          Path(sys.argv[3]).write_bytes(with_catalog(b" /Names << /EmbeddedFiles << /Names [] >> >>"))
+          PY
+          qpdf --encrypt lab-user lab-owner 256 -- "$d/in/sample.pdf" "$d/in/encrypted.pdf"
+          cat > "$d/in/gate.py" <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          DENY={"/OpenAction","/AA","/A","/JS","/JavaScript","/Launch","/EmbeddedFiles","/EF","/RichMedia","/AcroForm","/XFA","/URI","/GoToR","/SubmitForm","/ImportData"}
+          def run(*args):
+              return subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=4,check=False)
+          def scan(node):
+              if isinstance(node,dict):
+                  return bool(DENY.intersection(node)) or any(scan(v) for v in node.values())
+              if isinstance(node,list):
+                  return any(scan(v) for v in node)
+              return isinstance(node,str) and node in DENY
+          def gate(name):
+              path="/input/"+name+".pdf"
+              enc=run("qpdf","--is-encrypted",path)
+              if enc.returncode!=2: return "encrypted-or-error"
+              if run("qpdf","--check",path).returncode!=0: return "invalid"
+              r=run("qpdf","--json","--json-stream-data=none",path)
+              if r.returncode!=0 or len(r.stdout)>65536: return "invalid"
+              try: data=json.loads(r.stdout)
+              except (ValueError,RecursionError): return "invalid"
+              if scan(data): return "active"
+              return "candidate"
+          for n,expected in [("sample","candidate"),("multipage","candidate"),("action","active"),("attachment","active"),("encrypted","encrypted-or-error"),("truncated","invalid")]:
+              result=gate(n)
+              assert result==expected,(n,result,expected)
+              print("PDF_GATE_LAB",n,result)
+          print("PDF_ACTIVE_ENCRYPTED_GATE_PASS")
+          PY
+          sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; ulimit -f 128; exec python3 /input/gate.py'
+          # Bounded batch prototype: fixed count, two workers, one output per job.
+          cat > "$d/in/batch.py" <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          import subprocess,threading
+          root=Path("/output")
+          MAX_JOBS=4
+          MAX_WORKERS=2
+          MAX_FILE=65536
+          lock=threading.Lock()
+          barrier=threading.Barrier(2,timeout=4)
+          active=peak=0
+          def render(i):
+              global active,peak
+              with lock:
+                  active+=1; peak=max(peak,active)
+              try:
+                  if i<2: barrier.wait()
+                  subprocess.run(["pdftoppm","-f","1","-l","1","-singlefile","-scale-to","128","-png","/input/sample.pdf",str(root/f"batch-{i}")],timeout=5,check=True)
+                  p=root/f"batch-{i}.png"
+                  assert p.is_file() and 0<p.stat().st_size<=MAX_FILE
+                  return p.stat().st_size
+              finally:
+                  with lock: active-=1
+          def batch(count):
+              if not 1<=count<=MAX_JOBS: raise ValueError("batch admission limit")
+              with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+                  return list(pool.map(render,range(count)))
+          try: batch(5)
+          except ValueError: print("BATCH_OVER_CAPACITY_REJECT_PASS")
+          else: raise AssertionError("over capacity admitted")
+          assert not list(root.glob("batch-*.png"))
+          sizes=batch(4)
+          assert len(sizes)==4 and peak==2 and active==0
+          assert len(list(root.glob("batch-*.png")))==4
+          assert sum(sizes)<=MAX_JOBS*MAX_FILE
+          print("BATCH_CONCURRENCY_OUTPUT_PASS",peak,len(sizes),sum(sizes))
+          PY
+          sandbox /bin/sh -ec 'ulimit -v 524288; ulimit -t 5; ulimit -f 128; exec python3 /input/batch.py'
+          echo PDF_GATE_BATCH_LAB_PASS
