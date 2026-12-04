@@ -1,0 +1,44 @@
+name: J12 A3 product source checks
+on:
+  push:
+    branches: [quality/j12-a3-pdf-lab-20261202]
+permissions:
+  contents: read
+jobs:
+  source-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.13.1'
+      - name: Verify exact approved sources and deployment guards
+        run: |
+          set -euo pipefail
+          sha256sum -c <<'HASH'
+          fea59b3247f245d4f5df9ab0092de5fc66d0fc5f2104c75fcf100669c49ea98d  apps/api/src/j12/document-integrity.ts
+          3226709d130500908c2b829078ed20af6474d5e45ff53890a877d529d10c05ef  apps/api/src/j12-document-integrity.spec.ts
+          HASH
+          node -e 'for (const f of ["vercel.json","apps/web/vercel.json","apps/api/vercel.json"]) if (JSON.parse(require("node:fs").readFileSync(f,"utf8")).git.deploymentEnabled !== false) process.exit(1)'
+      - name: Frozen workspace dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/panokit-pnpm" --ignore-scripts --no-audit --no-fund pnpm@10.22.0
+          echo "$RUNNER_TEMP/panokit-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/panokit-pnpm/node_modules/.bin/pnpm" install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Exact integrity tests
+        working-directory: apps/api
+        run: node --import tsx --test src/j12-document-integrity.spec.ts
+      - name: Workspace tests
+        run: pnpm test
+      - name: Build only (no deployment)
+        run: pnpm build
