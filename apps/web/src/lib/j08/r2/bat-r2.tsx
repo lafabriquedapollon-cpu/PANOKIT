@@ -97,7 +97,11 @@ type Result={generation:number;state?:BatLabState;url?:string;expiresAt?:number}
 export function BatR2ReadOnly({lang}:{lang:Lang}){return <BatR2Runtime lang={lang}/>;}
 /** LAB-only explicit opt-in; never use in a public page. */
 export function BatR2DecisionLab({lang}:{lang:Lang}){return <BatR2Runtime lang={lang} active/>;}
-function BatR2Runtime({lang,active=false}:{lang:Lang;active?:boolean}){
+type RuntimeTransport={status:typeof readBatLabStatus;preview:typeof readBatLabPreview;decision:typeof submitBatLabDecision};
+const loopbackTransport:RuntimeTransport={status:readBatLabStatus,preview:readBatLabPreview,decision:submitBatLabDecision};
+/** Synthetic Preview only. The existing loopback exports retain their original transport. */
+export function BatR2SyntheticPreview({lang,transport}:{lang:Lang;transport:RuntimeTransport}){return <BatR2Runtime lang={lang} active transport={transport}/>;}
+function BatR2Runtime({lang,active=false,transport=loopbackTransport}:{lang:Lang;active?:boolean;transport?:RuntimeTransport}){
  const [generation,setGeneration]=useState(0);
  const [result,setResult]=useState<Result|null>(null);
  const [visible,setVisible]=useState(true);
@@ -125,15 +129,15 @@ function BatR2Runtime({lang,active=false}:{lang:Lang;active?:boolean}){
   const run=async()=>{
    const unavailable=()=>{if(!controller.signal.aborted)setResult({generation});};
    try{
-    const first=await readBatLabStatus(controller.signal);
+    const first=await transport.status(controller.signal);
     if(first.status!=='ok')return unavailable();
     if(first.value.status!=='review'){
      if(!controller.signal.aborted)setResult({generation,state:first.value});return;
     }
-    const image=await readBatLabPreview(controller.signal);
+    const image=await transport.preview(controller.signal);
     if(image.status!=='ok')return unavailable();
     const bitmap=await createImageBitmap(image.value.blob);try{if(bitmap.width<1||bitmap.height<1||bitmap.width>2048||bitmap.height>2048||bitmap.width*bitmap.height>2_000_000)return unavailable();}finally{bitmap.close();}
-    const last=await readBatLabStatus(controller.signal);
+    const last=await transport.status(controller.signal);
     if(last.status!=='ok'||controller.signal.aborted)return unavailable();
     if(last.value.version!==first.value.version||last.value.status!=='review'){
      if(last.value.status!=='review')setResult({generation,state:last.value});else unavailable();return;
@@ -147,7 +151,7 @@ function BatR2Runtime({lang,active=false}:{lang:Lang;active?:boolean}){
   // Bounded display lifetime; previously delivered pixels cannot be remotely revoked.
   const expiry=window.setTimeout(()=>{if(!operation.current){if(active&&rootRef.current?.contains(document.activeElement)&&document.activeElement?.matches('[data-testid=bat-otp]'))focusIntent.current=true;setGeneration(x=>x+1);}},15000);
   return()=>{controller.abort();window.clearTimeout(start);window.clearTimeout(expiry);if(url)URL.revokeObjectURL(url);};
- },[generation,visible,active]);
+ },[generation,visible,active,transport]);
  const current=visible&&result?.generation===generation?result:null;
  const pending=visible&&!current;
  const state=current?.state;
@@ -159,7 +163,7 @@ function BatR2Runtime({lang,active=false}:{lang:Lang;active?:boolean}){
   // A slow or lost acknowledgement is ambiguous; never automatically repeat.
   const timeout=window.setTimeout(()=>controller.abort(),8000);
   try{
-   const r=await submitBatLabDecision(input,state.version,controller.signal);
+   const r=await transport.decision(input,state.version,controller.signal);
    if(operation.current!==controller)return;
    if(r.status!=='ok'||controller.signal.aborted){setBlocked(true);setPhase('review');setMessage('uncertain');}
    else if(r.value.result==='otp-sent'){setIssued(true);setPhase('otp');}

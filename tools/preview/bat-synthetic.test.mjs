@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createSyntheticTransport,previewEnabled,TEST_CODE} from '../../apps/web/src/lib/j08/synthetic-preview.ts';
+const fixture=async()=>({blob:new Blob(['TEST_ONLY']),sourceDigest:'a'.repeat(64),previewDigest:'b'.repeat(64)});
+const deny={status:'unavailable'};
+const request={action:'request-otp'};
+const confirm=(code=TEST_CODE)=>({action:'confirm',explicit:true,locale:'fr',code});
+const refuse={action:'refuse',explicit:true,locale:'ar'};
+test('only preview environment',()=>{for(const x of [undefined,'production','development',''])assert.equal(previewEnabled(x),false);assert.equal(previewEnabled('preview'),true);});
+test('preview required, OTP required, version checked, consent explicit, one decision',async()=>{const t=createSyntheticTransport('review',fixture);assert.deepEqual(await t.decision(request,2),deny);await t.preview();assert.deepEqual(await t.decision(confirm(),2),deny);assert.deepEqual(await t.decision(request,1),deny);assert.equal((await t.decision(request,2)).value.result,'otp-sent');assert.deepEqual(await t.decision(request,2),deny);assert.deepEqual(await t.decision({...confirm(),explicit:false},2),deny);assert.equal((await t.decision(confirm(),2)).value.result,'approved');assert.deepEqual(await t.decision(confirm(),2),deny);assert.deepEqual(await t.preview(),deny);assert.deepEqual((await t.status()).value,{scope:'LAB',manufacturable:false,version:2,status:'approved'});});
+test('five wrong attempts lock',async()=>{const t=createSyntheticTransport('review',fixture);await t.preview();await t.decision(request,2);for(let i=0;i<5;i++)assert.equal((await t.decision(confirm('000000'),2)).value.result,i===4?'locked':'wrong');assert.deepEqual(await t.decision(confirm(),2),deny);assert.equal((await t.status()).value.status,'locked');});
+test('expiry boundary',async()=>{let now=1;const t=createSyntheticTransport('review',fixture,()=>now);await t.preview();await t.decision(request,2);now=300001;assert.deepEqual(await t.decision(confirm(),2),deny);});
+test('refusal and session independence',async()=>{const t=createSyntheticTransport('review',fixture),u=createSyntheticTransport('review',fixture);await t.preview();assert.equal((await t.decision(refuse,2)).value.result,'refused');assert.equal((await u.status()).value.status,'review');assert.deepEqual(await t.decision(request,2),deny);});
+for(const scenario of ['waiting','expired','replaced','locked','unavailable'])test('closed '+scenario,async()=>{const t=createSyntheticTransport(scenario,fixture);assert.deepEqual(await t.preview(),deny);assert.deepEqual(await t.decision(request,2),deny);assert.deepEqual(await t.decision(refuse,2),deny);});
+test('failed fixture and abort fail closed',async()=>{const t=createSyntheticTransport('review',async()=>{throw Error('TEST');});assert.deepEqual(await t.preview(),deny);assert.deepEqual(await t.decision(request,2),deny);const a=new AbortController();a.abort();assert.deepEqual(await t.status(a.signal),deny);});
