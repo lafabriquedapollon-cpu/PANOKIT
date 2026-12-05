@@ -10,7 +10,7 @@ function fixture(id='test-format-a',revision=1) {
 
 const f='test-format-a',g='test-format-b';
 const users:Record<string,{actorId:string;role:string}>={ed:{actorId:'editor-1',role:'editor'},ed2:{actorId:'editor-2',role:'editor'},ap:{actorId:'reviewer-1',role:'approver'},self:{actorId:'editor-1',role:'approver'},rv:{actorId:'revoker-1',role:'revoker'},rd:{actorId:'reader-1',role:'reader'}};
-function full(){const {legacy,manufacturer,details}=fixture();const {modelId:_m,formatId:_f,revision:_r,...fields}=legacy;return {legacy:fields,manufacturer,details};}
+function full(){const {legacy,manufacturer,details}=fixture();const {modelId:_m,formatId:_f,revision:_r,...fields}=legacy;void [_m,_f,_r];return {legacy:fields,manufacturer,details};}
 function setup(){
  const caps=new Set<WriteCapability>(['replace_technical','replace_commercial','replace_evidence','submit','approve','reject','withdraw']);const ids=new Set([f,g]);const reads=new Set<ReadCapability>(['list','summary','technical','commercial','evidence','history']);let fail=false,wrong=false,deniedBase=false,malformed=false,proofBad=false;let writeCalls=0;let hook:()=>void=()=>{};let proofHook:()=>void=()=>{};
  const base:Authority={authorize(c,action,formatId){if(deniedBase||!ids.has(formatId)||typeof c!=='string'||!users[c])return null;return {...users[c],action,formatId};}};

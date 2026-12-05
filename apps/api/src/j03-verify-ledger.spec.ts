@@ -13,7 +13,7 @@ const good=(r:Result)=>{if(!r.ok)throw Error(r.reason);return r.value;};
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex');
 function make(state:'draft'|'submitted'|'approved'|'rejected'|'withdrawn'|'masked'='approved'){
  const m=new IndustrialManagementModel({authorize(c,a,f){const actorId=String(c);return {actorId,role:a==='inspect'?'reader':a==='edit'||a==='submit'?'editor':a==='withdraw'?'revoker':'approver',action:a,formatId:f};}},{verify(_d,b){return {...b,verified:true,proofRef:'TEST_ONLY_PROOF'};}});
- const {legacy,manufacturer,details}=fixture();const {modelId:_m,formatId:_f,revision:_r,...fields}=legacy;const draft={legacy:fields,manufacturer,details};
+ const {legacy,manufacturer,details}=fixture();const {modelId:_m,formatId:_f,revision:_r,...fields}=legacy;void [_m,_f,_r];const draft={legacy:fields,manufacturer,details};
  let h=good(m.saveDraft('ed',id,0,draft));
  if(state!=='draft')h=good(m.transition('ed',id,h.sequence,'submit'));
  const bind=()=>({revision:h.revision,legacyDigest:h.legacyDigest,digest:h.digest});
