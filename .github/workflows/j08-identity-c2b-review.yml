@@ -1,0 +1,31 @@
+name: J08 C2B source-only driver review
+on:
+  push:
+    branches: [review/j08-identity-c2b-20261205]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Frozen public dependencies and no-connection tests
+        shell: bash
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+          npm_config_ignore_scripts: 'true'
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          cp review-only/j08-identity-c2b/{package.json,pnpm-lock.yaml,driver.ts,driver.test.ts} "$tmp/"
+          npm install --prefix "$RUNNER_TEMP/j08-tool" --ignore-scripts --no-audit --no-fund pnpm@10.22.0
+          pnpm="$RUNNER_TEMP/j08-tool/node_modules/.bin/pnpm"
+          cd "$tmp"
+          "$pnpm" install --frozen-lockfile --ignore-scripts --registry https://registry.npmjs.org/
+          "$pnpm" test
