@@ -10,9 +10,10 @@ try{
  const ctx=await browser.newContext({viewport:{width,height:844}}),p=await ctx.newPage();
  p.on('pageerror',e=>console.error('PAGE_ERROR',e.message));
  p.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.error('BROWSER_CONSOLE',m.text());});
- p.on('response',async r=>{if(r.url().endsWith('/preview/bat/fixture')){const h=await r.allHeaders();console.log('FIXTURE_RESPONSE',r.status(),JSON.stringify(Object.fromEntries(Object.entries(h).filter(([k])=>['content-type','content-length','cache-control','x-content-type-options','x-bat-source-sha256','x-bat-preview-sha256','content-encoding'].includes(k)))));}});
+ p.on('response',async r=>{if(r.url().endsWith('/preview/bat/fixture')){const h=await r.allHeaders();console.log('FIXTURE_RESPONSE',r.status(),JSON.stringify(Object.fromEntries(Object.entries(h).filter(([k])=>['content-type','content-length','x-bat-fixture-length','cache-control','x-content-type-options','x-bat-source-sha256','x-bat-preview-sha256','content-encoding'].includes(k)))));}});
  p.on('requestfailed',r=>console.error('REQUEST_FAILED',r.url(),r.failure()?.errorText));
  await p.goto(origin+'/preview/bat?lang='+lang);await state(p,'review');await p.locator('img.verified-image').waitFor();
+ await p.waitForFunction(()=>{const i=document.querySelector('img.verified-image');return i?.complete&&i.naturalWidth===600&&i.naturalHeight===260;});
  check(await p.getByTestId('j08-r2').getAttribute('dir')===(lang==='ar'?'rtl':'ltr'),'direction');
  check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow');
  await p.getByTestId('bat-start').click();await p.getByTestId('bat-otp').waitFor();

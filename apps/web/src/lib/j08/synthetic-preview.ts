@@ -32,8 +32,9 @@ export function createSyntheticTransport(scenario:Scenario,load:(signal?:AbortSi
 }
 export async function fetchSyntheticPreview(signal?:AbortSignal):Promise<BatLabPreview>{
  const r=await fetch('/preview/bat/fixture',{signal,cache:'no-store',redirect:'error',credentials:'same-origin'});
- const length=r.headers.get('content-length'),expected=r.headers.get('x-bat-preview-sha256'),source=r.headers.get('x-bat-source-sha256');
- if(!r.ok||r.headers.get('content-type')!=='image/png'||r.headers.get('cache-control')!=='no-store'||r.headers.get('x-content-type-options')!=='nosniff'||!length||!/^\d+$/.test(length)||Number(length)>1000000||!expected||!source||!/^([0-9a-f]{64})$/.test(expected)||!/^([0-9a-f]{64})$/.test(source))throw Error('FIXTURE_UNAVAILABLE');
+ // HTTP framing may be chunked or compressed by Next/Vercel. Validate the decoded PNG size instead.
+ const length=r.headers.get('x-bat-fixture-length'),expected=r.headers.get('x-bat-preview-sha256'),source=r.headers.get('x-bat-source-sha256');
+ if(!r.ok||r.headers.get('content-type')!=='image/png'||r.headers.get('cache-control')!=='no-store'||r.headers.get('x-content-type-options')!=='nosniff'||!length||!/^\d+$/.test(length)||Number(length)<57||Number(length)>1000000||!expected||!source||!/^([0-9a-f]{64})$/.test(expected)||!/^([0-9a-f]{64})$/.test(source))throw Error('FIXTURE_UNAVAILABLE');
  const reader=r.body?.getReader();if(!reader)throw Error('FIXTURE_UNAVAILABLE');
  const chunks:Uint8Array[]=[];let total=0;
  try{for(;;){const x=await reader.read();if(x.done)break;total+=x.value.length;if(total>1000000)throw Error('FIXTURE_LIMIT');chunks.push(x.value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}

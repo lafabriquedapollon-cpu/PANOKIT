@@ -10,6 +10,6 @@ const common={'cache-control':'no-store','x-content-type-options':'nosniff','x-r
 export async function GET(){
  if(!previewEnabled(process.env.VERCEL_ENV))return new Response(null,{status:404,headers:common});
  try{const png=await sharp(Buffer.from(svg),{limitInputPixels:156000,failOn:'error'}).png().toBuffer();
- return new Response(new Uint8Array(png),{headers:{...common,'content-type':'image/png','content-length':String(png.length),'x-bat-source-sha256':digest(svg),'x-bat-preview-sha256':digest(png)}});}
+ return new Response(new Uint8Array(png),{headers:{...common,'content-type':'image/png','content-length':String(png.length),'x-bat-fixture-length':String(png.length),'x-bat-source-sha256':digest(svg),'x-bat-preview-sha256':digest(png)}});}
  catch{return new Response(null,{status:503,headers:common});}
 }
