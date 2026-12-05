@@ -4,9 +4,12 @@ import {BatR2SyntheticPreview} from './r2/bat-r2';
 import {createSyntheticTransport,fetchSyntheticPreview,TEST_CODE,type Scenario} from './synthetic-preview';
 const scenarios:Scenario[]=['review','waiting','expired','replaced','locked','unavailable'];
 const labels={fr:['À valider','En attente','Expiré','Remplacé','Verrouillé','Indisponible'],ar:['للموافقة','قيد الانتظار','منتهي','مستبدل','مقفل','غير متاح']};
+function PreviewSession({lang,scenario}:{lang:'fr'|'ar';scenario:Scenario}){
+ const transport=useMemo(()=>createSyntheticTransport(scenario,fetchSyntheticPreview),[scenario]);
+ return <BatR2SyntheticPreview lang={lang} transport={transport}/>;
+}
 export default function PreviewBat({lang}:{lang:'fr'|'ar'}){
  const [scenario,setScenario]=useState<Scenario>('review'),[reset,setReset]=useState(0);
- const transport=useMemo(()=>createSyntheticTransport(scenario,fetchSyntheticPreview),[scenario,reset]);
  return <div lang={lang} dir={lang==='ar'?'rtl':'ltr'}>
   <aside aria-label="TEST_ONLY" style={{padding:'12px 16px',background:'#fff1e3',color:'#713500',borderBottom:'1px solid #a74300',display:'flex',flexWrap:'wrap',gap:12,alignItems:'center'}}>
    <strong>TEST_ONLY · {lang==='fr'?'Simulation sans données réelles':'محاكاة دون بيانات حقيقية'}</strong>
@@ -16,6 +19,6 @@ export default function PreviewBat({lang}:{lang:'fr'|'ar'}){
    <a href="/preview/bat?lang=fr" lang="fr">FR</a> / <a href="/preview/bat?lang=ar" lang="ar">AR</a>
    <span>{lang==='fr'?'Aucune identité, aucun SMS, aucune fabrication. Les décisions sont perdues au rechargement.':'لا هوية ولا رسائل ولا تصنيع. تُفقد القرارات عند إعادة التحميل.'}</span>
   </aside>
-  <BatR2SyntheticPreview key={scenario+':'+reset} lang={lang} transport={transport}/>
+  <PreviewSession key={scenario+':'+reset} lang={lang} scenario={scenario}/>
  </div>;
 }
