@@ -3,11 +3,15 @@ import {chromium} from '/tmp/panokit-playwright/node_modules/playwright/index.mj
 const origin='http://127.0.0.1:39178';
 const browser=await chromium.launch({headless:true});
 let checks=0;const check=(v,label)=>{assert.ok(v,label);checks++;};
-const state=async(p,s)=>p.locator('[data-testid=j08-r2][data-state="'+s+'"]').waitFor({state:'visible'});
+const state=async(p,s)=>{try{await p.locator('[data-testid=j08-r2][data-state="'+s+'"]').waitFor({state:'visible',timeout:10000});}catch(e){console.error('STATE_DIAGNOSTIC',s,await p.locator('[data-testid=j08-r2]').getAttribute('data-state').catch(()=>null),await p.locator('body').innerText().then(s=>s.slice(0,1500)).catch(()=>''));throw e;}};
 const reset=async(p)=>{await p.getByTestId('preview-reset').click();await state(p,'review');await p.locator('img.verified-image').waitFor();};
 try{
  for(const lang of ['fr','ar'])for(const width of [320,390,768,1440]){
  const ctx=await browser.newContext({viewport:{width,height:844}}),p=await ctx.newPage();
+ p.on('pageerror',e=>console.error('PAGE_ERROR',e.message));
+ p.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.error('BROWSER_CONSOLE',m.text());});
+ p.on('response',async r=>{if(r.url().endsWith('/preview/bat/fixture')){const h=await r.allHeaders();console.log('FIXTURE_RESPONSE',r.status(),JSON.stringify(Object.fromEntries(Object.entries(h).filter(([k])=>['content-type','content-length','cache-control','x-content-type-options','x-bat-source-sha256','x-bat-preview-sha256','content-encoding'].includes(k)))));}});
+ p.on('requestfailed',r=>console.error('REQUEST_FAILED',r.url(),r.failure()?.errorText));
  await p.goto(origin+'/preview/bat?lang='+lang);await state(p,'review');await p.locator('img.verified-image').waitFor();
  check(await p.getByTestId('j08-r2').getAttribute('dir')===(lang==='ar'?'rtl':'ltr'),'direction');
  check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow');
