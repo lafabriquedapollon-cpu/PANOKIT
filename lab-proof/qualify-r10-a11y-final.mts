@@ -44,7 +44,11 @@ try{
   if(lang==='ar')await p.getByRole('button',{name:'AR',exact:true}).filter({visible:true}).tap();
   assert.equal(await p.locator('.catlab').getAttribute('dir'),lang==='ar'?'rtl':'ltr');
   const touch=await p.evaluate(()=>({touch:navigator.maxTouchPoints,coarse:matchMedia('(pointer:coarse)').matches,width:innerWidth}));
-  assert(touch.touch>0&&touch.coarse&&touch.width===width,JSON.stringify(touch));
+  // WebKit Linux can report zero maxTouchPoints despite hasTouch and coarse pointer.
+  // Do not fake navigator or accept the media query as proof of touch: require trusted touch events.
+  assert(touch.coarse&&touch.width===width,JSON.stringify(touch));
+  if(engine!==webkit)assert(touch.touch>0,JSON.stringify(touch));
+  await p.evaluate(()=>{const w=window as any;w.__r10Touch={start:0,end:0};document.addEventListener('touchstart',e=>{if(e.isTrusted)w.__r10Touch.start++},{capture:true,passive:true});document.addEventListener('touchend',e=>{if(e.isTrusted)w.__r10Touch.end++},{capture:true,passive:true});});
   await p.locator('.cat-tabs button').nth(1).tap();
   await p.getByRole('button',{name:/test-review-01/}).tap();
   await p.locator('.catsections button').nth(1).tap();await p.locator('.cat-group dt').first().waitFor();
@@ -63,6 +67,9 @@ try{
   await action.scrollIntoViewIfNeeded();
   const bounds=await action.evaluate(e=>{const r=e.getBoundingClientRect();return {w:r.width,h:r.height,top:r.top,bottom:r.bottom,viewport:innerHeight,hit:e===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)};});
   assert(bounds.w>=44&&bounds.h>=48&&bounds.top>=0&&bounds.bottom<=bounds.viewport&&bounds.hit,JSON.stringify(bounds));
+  const trustedTouch=await p.evaluate(()=>(window as any).__r10Touch);
+  assert(trustedTouch.start>0&&trustedTouch.end>0,JSON.stringify({touch,trustedTouch}));
+  console.log('TOUCH_PROOF',JSON.stringify({lang,width,touch,trustedTouch}));
   const review=await scan('review');
   const brand=p.locator('.adm-mobilebrand .adm-brand');
   assert.equal(await brand.getAttribute('aria-label'),null);
@@ -73,7 +80,7 @@ try{
   await p.getByRole('button',{name:lang==='ar'?'FR':'AR',exact:true}).filter({visible:true}).tap();
   await p.waitForFunction(expected=>document.documentElement.lang===expected,lang==='ar'?'fr':'ar');
   assert((await p.title()).includes(lang==='ar'?'Catalogue':'الكتالوج'));
-  results.push({lang,width,touch,bounds,technical,review});
+  results.push({lang,width,touch,trustedTouch,bounds,technical,review});
   await context.close();
  }
  assert.deepEqual(errors,[]);
