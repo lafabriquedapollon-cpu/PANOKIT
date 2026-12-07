@@ -1,0 +1,65 @@
+/** LAB draft transport contract; no identity, permissions or proof issuer in the browser. */
+import {parseSummary,type Summary} from './read-model';
+export const groups={
+ legacy:{widthMm:'n',heightMm:'n',depthMm:'n',labelFr:'s',labelAr:'s'},
+ manufacturer:{reference:'s',documentVersion:'s',documentDate:'s'},
+ dimensions:{widthToleranceMm:'n',heightToleranceMm:'n',depthToleranceMm:'n',massG:'n'},
+ electrical:{lighting:'s',supply:'s',ratedVoltageMv:'n',ratedPowerMw:'n',use:'s'},
+ mounting:{method:'s',allowedSupports:'s',installationInstructions:'s',installerResponsibility:'s'},
+ artwork:{usableWidthMm:'n',usableHeightMm:'n',frArRules:'s',logoRules:'s'},
+ packaging:{widthMm:'n',heightMm:'n',depthMm:'n',grossMassG:'n',transportConstraints:'s'},
+ commercial:{currency:'s',factoryCostMinor:'n',leadMinDays:'n',leadMaxDays:'n',conditions:'s'},
+ quality:{inspection:'s',acceptanceCriteria:'s',afterSalesLimits:'s'}
+} as const;
+export const bomShape={id:'s',partRef:'s',material:'s',finish:'s',quantity:'n',unit:'s'} as const;
+export const kinds=['dimensions','bom','electrical','mounting','artwork','packaging','commercial','quality'] as const;
+export type Values=Record<string,string>;
+export type DraftInput={fields:Values;rows:Values[];evidence:string[]};
+export type DraftSnapshot={formatId:string;sequence:number;revision:number;draft:DraftInput};
+export type DraftReason='denied'|'invalid'|'conflict'|'unavailable';
+export type DraftResult<T>={ok:true;value:T}|{ok:false;reason:DraftReason};
+export interface LabDraftPort{
+ open(id:string):Promise<unknown>;
+ save(input:{formatId:string;expectedSequence:number;commandId:string;draft:DraftInput}):Promise<unknown>;
+}
+export const validId=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(v);
+const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype;
+const exact=(v:unknown,k:string[]):v is Record<string,unknown>=>object(v)&&Reflect.ownKeys(v).length===k.length&&k.every(x=>{const d=Object.getOwnPropertyDescriptor(v,x);return !!d&&'value'in d&&d.enumerable;});
+const fail=():never=>{throw Error('invalid draft');};
+const shape:Record<string,string>=Object.fromEntries(Object.entries(groups).flatMap(([g,f])=>Object.entries(f).map(([k,t])=>[g+'.'+k,t])));
+function value(v:unknown,t:string):string{
+ if(typeof v!=='string'||v.length>500||v.trim()!==v||/[\p{Cc}\p{Cf}]/u.test(v))return fail();
+ if(t==='n'&&(!/^(0|[1-9][0-9]*)$/.test(v)||!Number.isSafeInteger(Number(v))))return fail();
+ if(!v.length)return fail();return v;
+}
+function fields(v:unknown,s:Record<string,string>):Values{
+ if(!object(v))return fail();const out:Values={};
+ for(const k of Reflect.ownKeys(v)){if(typeof k!=='string'||!Object.hasOwn(s,k))return fail();const d=Object.getOwnPropertyDescriptor(v,k);if(!d||!('value'in d)||!d.enumerable)return fail();out[k]=value(d.value,s[k]);}
+ return out;
+}
+export function validateDraft(v:unknown):DraftInput{
+ if(!exact(v,['fields','rows','evidence'])||!Array.isArray(v.rows)||v.rows.length>256||!Array.isArray(v.evidence)||v.evidence.length>8||Object.keys(v.rows).length!==v.rows.length||Object.keys(v.evidence).length!==v.evidence.length)return fail();
+ const rows=Array.from(v.rows,r=>fields(r,bomShape));
+ const evidence=Array.from(v.evidence,k=>{if(typeof k!=='string'||!(kinds as readonly string[]).includes(k))return fail();return k;});
+ if(new Set(evidence).size!==evidence.length)return fail();
+ return {fields:fields(v.fields,shape),rows,evidence};
+}
+export const emptyDraft=():DraftInput=>({fields:{},rows:[],evidence:[]});
+export function parseSnapshot(v:unknown,id:string):DraftSnapshot{
+ if(!exact(v,['formatId','sequence','revision','draft'])||v.formatId!==id||!validId(v.formatId)||typeof v.sequence!=='number'||!Number.isSafeInteger(v.sequence)||v.sequence<0||v.sequence>4096||typeof v.revision!=='number'||!Number.isSafeInteger(v.revision)||v.revision<0||v.revision>1024||v.revision>v.sequence||(v.sequence===0)!==(v.revision===0))return fail();
+ const draft=validateDraft(v.draft);if(v.sequence===0&&(Object.keys(draft.fields).length||draft.rows.length||draft.evidence.length))return fail();
+ return {formatId:v.formatId,sequence:v.sequence,revision:v.revision,draft};
+}
+export function parseDraftResult<T>(v:unknown,p:(v:unknown)=>T):DraftResult<T>{
+ try{if(exact(v,['ok','value'])&&v.ok===true)return {ok:true,value:p(v.value)};if(exact(v,['ok','reason'])&&v.ok===false&&['denied','invalid','conflict','unavailable'].includes(String(v.reason)))return {ok:false,reason:v.reason as DraftReason};}catch{/* refuse malformed result */}return {ok:false,reason:'unavailable'};
+}
+export function parseReceipt(v:unknown,id:string,sequence:number,revision:number):Summary{
+ const r=parseSummary(v);if(r.formatId!==id||r.sequence!==sequence+1||r.revision!==revision+1||r.state!=='draft')return fail();return r;
+}
+export function toModelDraft(input:DraftInput,evidence:(k:string)=>unknown){
+ const v=validateDraft(input);const legacy:Record<string,unknown>={},manufacturer:Record<string,unknown>={},details:Record<string,unknown>={};
+ for(const [path,raw] of Object.entries(v.fields)){const [g,k]=path.split('.');const target=g==='legacy'?legacy:g==='manufacturer'?manufacturer:(details[g]??={}) as Record<string,unknown>;target[k]=shape[path]==='n'?Number(raw):raw;}
+ if(v.rows.length)details.bom=v.rows.map(r=>Object.fromEntries(Object.entries(r).map(([k,x])=>[k,k==='quantity'?Number(x):x])));
+ if(v.evidence.length)legacy.evidence=v.evidence.map(evidence);
+ return {legacy,manufacturer,details};
+}
