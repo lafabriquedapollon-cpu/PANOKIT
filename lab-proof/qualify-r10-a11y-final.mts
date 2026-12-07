@@ -64,8 +64,9 @@ try{
   await p.locator('.review-panel > div > button').tap();await p.getByRole('radio').waitFor();
   await p.getByRole('radio').first().tap();await p.locator('.review-panel input[type=checkbox]').tap();
   const action=p.locator('.review-panel fieldset>button');assert(await action.isEnabled());
-  await action.scrollIntoViewIfNeeded();
-  const bounds=await action.evaluate(e=>{const r=e.getBoundingClientRect();return {w:r.width,h:r.height,top:r.top,bottom:r.bottom,viewport:innerHeight,hit:e===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)};});
+  await action.evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+  const bounds=await action.evaluate(e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {w:r.width,h:r.height,top:r.top,bottom:r.bottom,viewport:innerHeight,hit:hit===e||!!hit&&e.contains(hit),hitTag:hit?.tagName,hitClass:hit?.className};});
+  console.log('ACTION_HIT_PROOF',JSON.stringify({lang,width,bounds}));
   assert(bounds.w>=44&&bounds.h>=48&&bounds.top>=0&&bounds.bottom<=bounds.viewport&&bounds.hit,JSON.stringify(bounds));
   const trustedTouch=await p.evaluate(()=>(window as any).__r10Touch);
   assert(trustedTouch.start>0&&trustedTouch.end>0,JSON.stringify({touch,trustedTouch}));
