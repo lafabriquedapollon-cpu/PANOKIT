@@ -7,7 +7,7 @@ import {validReason,type ReviewAction} from '../apps/web/src/lib/j03-admin/revie
 import {createHash} from 'node:crypto';
 import {validateDraft,toModelDraft,validId,emptyDraft,type DraftInput,type DraftSnapshot,type DraftResult} from '../apps/web/src/lib/j03-admin/draft-contract';
 const fixture=(kind:string)=>({kind,privateRef:'TEST_ONLY_'+kind+'_0000',sha256:createHash('sha256').update(kind).digest('hex')});
-const good=<T>(value:T)=>({ok:true as const,value});
+const good=<T,>(value:T)=>({ok:true as const,value});
 const bad=(reason:'denied'|'invalid'|'conflict'|'unverified'|'unavailable')=>({ok:false as const,reason});
 const ids=['test-review-01','test-review-02','test-review-03','test-review-04','test-integrated-01','test-integrated-02'];
 const kinds=['dimensions','bom','electrical','mounting','artwork','packaging','commercial','quality'];
