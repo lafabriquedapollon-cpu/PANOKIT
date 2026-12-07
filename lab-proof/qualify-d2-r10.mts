@@ -99,6 +99,13 @@ try{
   if(width<=360){assert.equal(stats.position,'static');assert.equal(stats.display,'grid');assert.equal(new Set(stats.buttons.map(b=>b.y)).size,2);assert(stats.buttons.slice(0,3).every(b=>b.y===stats.buttons[0].y));assert(stats.buttons.slice(3).every(b=>b.y===stats.buttons[3].y));}
   else{assert.equal(stats.position,'fixed');}
   const active=nav.locator('button[aria-current=page]');await active.focus();assert(await active.evaluate(b=>document.activeElement===b));
+  // Re-enter the active target using real keyboard navigation after the language pointer interaction.
+  const backward=engine===webkit?'Alt+Shift+Tab':'Shift+Tab';
+  const forward=engine===webkit?'Alt+Tab':'Tab';
+  await p.keyboard.press(backward);
+  assert(await active.evaluate(b=>document.activeElement!==b),'keyboard must leave navigation target');
+  await p.keyboard.press(forward);
+  assert(await active.evaluate(b=>document.activeElement===b),'keyboard must return to navigation target');
   const focus=await active.evaluate(b=>{
    const s=getComputedStyle(b),r=b.getBoundingClientRect();
    const outlineWidth=parseFloat(s.outlineWidth),outlineOffset=parseFloat(s.outlineOffset);
