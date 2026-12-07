@@ -154,3 +154,8 @@
  .catlab .adm-bottom button span{max-width:100%;overflow-wrap:anywhere}
  .catlab .adm-bottom button:focus-visible{outline-offset:2px}
 }
+
+/* R10 focus: the fixed five-item bar has only 1px between buttons. Keep the 3px ring inside its own target. */
+@media(min-width:361px) and (max-width:760px){
+ .catlab .adm-bottom button:focus-visible{outline-offset:-3px}
+}
