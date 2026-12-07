@@ -99,9 +99,18 @@ try{
   if(width<=360){assert.equal(stats.position,'static');assert.equal(stats.display,'grid');assert.equal(new Set(stats.buttons.map(b=>b.y)).size,2);assert(stats.buttons.slice(0,3).every(b=>b.y===stats.buttons[0].y));assert(stats.buttons.slice(3).every(b=>b.y===stats.buttons[3].y));}
   else{assert.equal(stats.position,'fixed');}
   const active=nav.locator('button[aria-current=page]');await active.focus();assert(await active.evaluate(b=>document.activeElement===b));
+  const focus=await active.evaluate(b=>{
+   const s=getComputedStyle(b),r=b.getBoundingClientRect();
+   const outlineWidth=parseFloat(s.outlineWidth),outlineOffset=parseFloat(s.outlineOffset);
+   const points=[[r.left+1.5,r.top+r.height/2],[r.right-1.5,r.top+r.height/2],[r.left+r.width/2,r.top+1.5],[r.left+r.width/2,r.bottom-1.5]];
+   return {visible:b.matches(':focus-visible'),style:s.outlineStyle,color:s.outlineColor,outlineWidth,outlineOffset,edgeHits:points.map(([x,y])=>{const hit=document.elementFromPoint(x,y);return hit===b||b.contains(hit);})};
+  });
+  assert(focus.visible&&focus.style==='solid'&&focus.outlineWidth>=3,JSON.stringify(focus));
+  if(width>360){assert(focus.outlineOffset+focus.outlineWidth<=0,JSON.stringify(focus));assert(focus.edgeHits.every(Boolean),JSON.stringify(focus));}
+  console.log('NAV_FOCUS_PROOF',JSON.stringify({lang,width,...focus}));
   await p.screenshot({path:resolve(output,lang+'-'+width+'-nav.png')});
   await nav.screenshot({path:resolve(output,lang+'-'+width+'-nav-detail.png')});
-  navMetrics.push({lang,...stats});checks.push(lang+'-'+width+'-nav-labels-focus');
+  navMetrics.push({lang,...stats,focus});checks.push(lang+'-'+width+'-nav-labels-focus');
   await p.close();
  }
  writeFileSync(resolve(folder,'nav-r10-metrics.json'),JSON.stringify(navMetrics,null,2));
