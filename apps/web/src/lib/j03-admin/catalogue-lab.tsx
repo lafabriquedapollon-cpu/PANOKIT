@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type FocusEvent} from 'react';
 import {LatestRead,parseList,parseDetail,parseHistory,validQuery,type LabReadPort,type Summary,type Detail,type HistoryRow,type Page,type State,type Reason,type Section,type Result} from './read-model';
 import {AdmShell,AdmLanguage} from '../j10/adm-shell';
 import {Layers,Ruler,FileText,Wallet,ShieldCheck,History,LockKeyhole,Info,Package} from 'lucide-react';
@@ -13,6 +13,18 @@ import type {LabDraftPort} from './draft-contract';
 const copy={fr:{title:'Catalogue & tarifs',lab:'LAB · DONNÉES SYNTHÉTIQUES UNIQUEMENT',guard:'Aucune publication, vente ou fabrication réelle',tabs:['Produits','Formats','Fiche industrielle','Tarification','Validation','Historique'],sections:['Synthèse','Technique','Coûts usine','Justificatifs'],product:'Caisson lumineux rectangulaire · périmètre pilote',query:'Identifiant du format',search:'Rechercher',all:'Tous les états',states:{draft:'Brouillon',submitted:'Soumis',approved:'Approuvé',rejected:'Rejeté',withdrawn:'Retiré'},loading:'Chargement',empty:'Aucun résultat vérifié',select:'Sélectionner un format',next:'Suivant',previous:'Précédent',reload:'Recharger',unavailable:'Indisponible',denied:'Accès refusé',invalid:'Demande invalide',missing:'Introuvable',conflict:'Révision modifiée — relire la liste',pricing:'Tarification J06 non raccordée. Aucun prix de vente vérifié.',action:'Actions de modification et de validation indisponibles',readonly:'Lecture seule',revision:'Révision',sequence:'Séquence',format:'Format',status:'État',none:'Non renseigné',language:'Langue'},ar:{title:'الكتالوج والتسعير',lab:'LAB · بيانات اصطناعية فقط',guard:'لا نشر أو بيع أو تصنيع فعلي',tabs:['المنتجات','المقاسات','الملف الصناعي','التسعير','المراجعة','السجل'],sections:['ملخص','المواصفات التقنية','تكلفة المصنع','المستندات'],product:'لافتة صندوقية مضيئة مستطيلة · نطاق تجريبي',query:'معرّف المقاس',search:'بحث',all:'جميع الحالات',states:{draft:'مسودة',submitted:'مُرسل للمراجعة',approved:'معتمد',rejected:'مرفوض',withdrawn:'مسحوب'},loading:'جار التحميل',empty:'لا نتائج مؤكدة',select:'اختر مقاساً',next:'التالي',previous:'السابق',reload:'إعادة التحميل',unavailable:'غير متاح',denied:'الوصول مرفوض',invalid:'طلب غير صالح',missing:'غير موجود',conflict:'تغير الإصدار — أعد تحميل القائمة',pricing:'نظام التسعير غير مرتبط بعد. لا سعر بيع مؤكد.',action:'إجراءات التعديل والمراجعة غير متاحة',readonly:'للقراءة فقط',revision:'الإصدار',sequence:'التسلسل',format:'المقاس',status:'الحالة',none:'غير محدد',language:'اللغة'}} as const;
 const sections:Section[]=['summary','technical','commercial','evidence'];
 const states:State[]=['draft','submitted','approved','rejected','withdrawn'];
+/** Native focus scrolling can treat a fixed footer as transparent. Only
+ * reveal a keyboard-focused control when it would enter that footer's space. */
+function revealCatalogueFocus(event:FocusEvent<HTMLElement>){
+ const target=event.target;
+ if(!(target instanceof HTMLElement)||!target.matches(':focus-visible'))return;
+ const nav=event.currentTarget.closest('.catlab')?.querySelector<HTMLElement>('.adm-bottom');
+ if(!nav||getComputedStyle(nav).position!=='fixed')return;
+ const bar=nav.getBoundingClientRect(),control=target.getBoundingClientRect();
+ if(bar.height<=0||bar.top>=window.innerHeight||control.width<=0||control.height<=0)return;
+ if(control.right<=bar.left||control.left>=bar.right)return;
+ if(control.bottom+8>bar.top)target.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+}
 /** LAB host must inject synthetic port; no default transport or credentials. */
 export function CatalogueAdminLab({port,draftPort,reviewPort}:{port:LabReadPort;draftPort?:LabDraftPort;reviewPort?:LabReviewPort}){
  const [lang,setLang]=useState<'fr'|'ar'>('fr'),[tab,setTab]=useState(1),[section,setSection]=useState<Section>('summary');const w=copy[lang];
@@ -47,7 +59,7 @@ export function CatalogueAdminLab({port,draftPort,reviewPort}:{port:LabReadPort;
  const descriptions=fr?['Périmètre industriel du pilote','Consulter les formats et révisions','Caractéristiques et preuves de la révision','Conditions commerciales non raccordées',reviewPort?'Décisions industrielles de test':'Décisions industrielles en lecture seule','Traçabilité des événements']:['النطاق الصناعي التجريبي','عرض المقاسات والإصدارات','خصائص الإصدار والوثائق','الشروط التجارية غير متصلة',reviewPort?'القرارات الصناعية التجريبية':'القرارات الصناعية للقراءة فقط','تتبع الأحداث'];
  const editor=editing&&editing.port===draftPort?editing:null;
  const nav=<nav className="catmobile cat-tabs" aria-label={w.title}>{w.tabs.map((t,i)=>{const Icon=icons[i];return <button type="button" key={i} aria-current={tab===i?'page':undefined} onClick={()=>navigate(i)}><Icon size={17} aria-hidden/>{t}</button>})}</nav>;
- return <AdmShell lang={lang} onLanguage={setLang} active={2} onActive={()=>{if(!editor)navigate(0)}} className="catlab" testId="cat-admin">
+ return <AdmShell lang={lang} onLanguage={setLang} active={2} onActive={()=>{if(!editor)navigate(0)}} className="catlab" testId="cat-admin" onMainFocus={revealCatalogueFocus}>
  <header className="adm-top"><div className="adm-intro"><div className="adm-eyebrow">CAT-ADM-0{tab+1} · PANOKIT</div><h1>{w.title}</h1><p>{descriptions[tab]}</p></div><div className="adm-desktoplang"><AdmLanguage lang={lang} onChange={setLang}/></div></header>
  <section className="adm-guard"><LockKeyhole aria-hidden/><div><strong>{w.guard}</strong><p>{draftPort?(fr?'Saisie LAB uniquement':'إدخال تجريبي فقط'):w.readonly}</p></div><b>LAB</b></section><section className="adm-demo"><Info size={18} aria-hidden/><strong>{w.lab}</strong></section>
  {editor?<DraftEditor port={editor.port} lang={lang} initialId={editor.id} onClose={()=>setEditing(null)} onSaved={refresh}/>:<>{nav}<section className="adm-card catpanel"><div className="adm-panelhead"><div><h2>{w.tabs[tab]}</h2><p>{descriptions[tab]}</p></div><Package aria-hidden size={22}/></div><div className="catcontent">{status&&<p role={error?'alert':'status'}>{status} {error&&<button type="button" onClick={refresh}>{w.reload}</button>}</p>}
