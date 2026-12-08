@@ -5,7 +5,7 @@ export type AdmLang="fr"|"ar";
 const icons=[Home,ShoppingCart,Layers,ChartNoAxesColumn,ShieldCheck];
 const labels={
  fr:{office:"BACK-OFFICE COMMERCIAL",nav:["Synthèse","Commandes","Catalogue & tarifs","Finance","Accès & audit"],short:["Synthèse","Commandes","Catalogue","Finance","Accès"],navigation:"Navigation commerciale",guard:"Fabrication verrouillée",sub:"Aucune production réelle · lecture seule",language:"Langue"},
- ar:{office:"لوحة الإدارة التجارية",nav:["الملخص","الطلبات","الكتالوج والتسعير","المالية","الصلاحيات والسجل"],short:["الملخص","الطلبات","الكتالوج","المالية","الصلاحيات"],navigation:"التنقل التجاري",guard:"التصنيع مقفل",sub:"لا إنتاج فعلي · للقراءة فقط",language:"اللغة"}
+ ar:{office:"لوحة الإدارة التجارية",nav:["الملخص","الطلبات","الكتالوج والتسعير","المالية","الصلاحيات والسجل"],short:["الملخص","الطلبات","الكتالوج","المالية","الصلاحيات"],navigation:"التنقل التجاري",guard:"التصنيع غير متاح",sub:"لا إنتاج فعلي · للقراءة فقط",language:"اللغة"}
 } as const;
 export function AdmLanguage({lang,onChange}:{lang:AdmLang;onChange:(v:AdmLang)=>void}){
  return <div className="adm-lang" role="group" aria-label={labels[lang].language}>{(["fr","ar"] as const).map(x=><button key={x} type="button" aria-pressed={lang===x} onClick={()=>onChange(x)}>{x.toUpperCase()}</button>)}</div>;

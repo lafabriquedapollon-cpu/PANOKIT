@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - quality/j03-d2-preview-20261207
+      - quality/j03-d2-h02-r4-20261208
 permissions:
   contents: read
 jobs:
