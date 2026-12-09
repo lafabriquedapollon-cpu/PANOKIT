@@ -11,3 +11,18 @@ test('missing measurement is not zero',()=>{for(const v of [[],[0,null],[1,NaN],
 test('CLS session windows ignore input and split by gap',()=>assert.equal(maxSessionCLS([{startTime:0,value:.1},{startTime:500,value:.2},{startTime:750,value:1,hadRecentInput:true},{startTime:1600,value:.25}]),.1+.2));
 test('CLS window max duration',()=>{const e=Array.from({length:7},(_,i)=>({startTime:i*900,value:.1}));assert(Math.abs(maxSessionCLS(e)-.6)<1e-8);});
 test('contrast black/white and invalid samples',()=>{assert.equal(contrastRatio([0,0,0],[255,255,255]),21);assert.equal(contrastRatio([0,0,0],[0,0,0]),1);assert.equal(contrastRatio([256,0,0],[0,0,0]),null);});
+
+// Exact public home images only; no new prefix, document, fetch or origin permission.
+const approvedHomeImages=['ACC-HERO-01','ACC-CAT-01','ACC-CAT-02','ACC-CAT-03','ACC-CAT-04','ACC-CAT-05','ACC-CAT-06'].map(id=>'/visuals/accueil/'+id+'.webp');
+for(const path of approvedHomeImages)test('exact public image '+path,()=>{
+ const url=ORIGIN+path;
+ for(const method of ['GET','HEAD'])assert(allowedRequest(url,method,'image'));
+ for(const method of ['POST','PUT','DELETE','OPTIONS'])assert(!allowedRequest(url,method,'image'));
+ for(const type of ['document','fetch','xhr','script','stylesheet','font','media'])assert(!allowedRequest(url,'GET',type));
+ assert(!allowedRequest(url,'GET','image',true));
+ for(const suffix of ['?v=1','#fragment','/extra','.svg'])assert(!allowedRequest(url+suffix,'GET','image'));
+ assert(!allowedRequest('https://example.invalid'+path,'GET','image'));
+ assert(!allowedRequest('http://127.0.0.1:39177'+path,'GET','image'));
+ assert(!allowedRequest('http://user:pass@127.0.0.1:3000'+path,'GET','image'));
+});
+for(const path of ['/visuals/accueil/ACC-CAT-07.webp','/visuals/accueil/ACC-HERO-02.webp','/visuals/accueil/acc-hero-01.webp','/visuals/other/ACC-HERO-01.webp','/visuals/accueil/ACC-HERO-01.png','/visuals/accueil/%41CC-HERO-01.webp','/visuals/accueil/../accueil/ACC-HERO-01.webp','/visuals/private/customer.webp'])test('deny unapproved image '+path,()=>assert(!allowedRequest(ORIGIN+path,'GET','image')));
