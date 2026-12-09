@@ -1,0 +1,248 @@
+name: RT08 synthetic review
+on:
+  push:
+    branches:
+      - review/j10d-rt08-ci-20261209
+    paths:
+      - .github/workflows/rt08-synthetic-review.yml
+  workflow_dispatch:
+permissions: {}
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run synthetic parser and transport tests only
+        shell: bash
+        run: |
+          set -eu
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          cd "$d"
+          cat > rt08_collect.py <<'RT08_CORE'
+          """RT08 review-only synthetic harness. No live credentials or project settings."""
+          import datetime as dt
+          import http.client
+          import json
+          import re
+          import ssl
+          import time
+          
+          REF = 'syntheticfixture0000'
+          MGMT = 'api.supabase.com'
+          AUTH_HOST = REF + '.supabase.co'
+          AUTH_PATH = '/v1/projects/' + REF + '/config/auth'
+          REST_PATH = '/v1/projects/' + REF + '/postgrest'
+          HEALTH_PATH = '/auth/v1/health'
+          MAX_BYTES = 1_048_576
+          # Deliberately synthetic values, not an attested deployment baseline.
+          EXPECTED = {
+              'jwt_exp': 1800, 'sessions_timebox': 120, 'sessions_inactivity_timeout': 60,
+              'sessions_single_per_user': True, 'refresh_token_rotation_enabled': True,
+              'security_refresh_token_reuse_interval': 5, 'mfa_max_enrolled_factors': 3,
+              'mfa_totp_enroll_enabled': True, 'mfa_totp_verify_enabled': True,
+              'mfa_phone_enroll_enabled': False, 'mfa_phone_verify_enabled': False,
+              'mfa_web_authn_enroll_enabled': False, 'mfa_web_authn_verify_enabled': False,
+              'passkey_enabled': False,
+              'hook_custom_access_token_enabled': False,
+              'hook_mfa_verification_attempt_enabled': False,
+              'hook_password_verification_attempt_enabled': False,
+              'hook_send_sms_enabled': False, 'hook_send_email_enabled': False,
+              'hook_before_user_created_enabled': False, 'hook_after_user_created_enabled': False,
+          }
+          KNOWN_SCHEMAS = frozenset({'public', 'graphql_public', 'extensions'})
+          
+          class Blocked(Exception):
+              pass
+          
+          def unique_pairs(pairs):
+              obj = {}
+              for key, value in pairs:
+                  if key in obj:
+                      raise Blocked('DUPLICATE_JSON_KEY')
+                  obj[key] = value
+              return obj
+          
+          def reject_constant(_):
+              raise Blocked('INVALID_JSON_CONSTANT')
+          
+          def decode(raw):
+              if len(raw) > MAX_BYTES:
+                  raise Blocked('RESPONSE_TOO_LARGE')
+              try:
+                  value = json.loads(raw, object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+              except (ValueError, UnicodeError, RecursionError):
+                  raise Blocked('INVALID_JSON') from None
+              if type(value) is not dict:
+                  raise Blocked('INVALID_JSON_ROOT')
+              return value
+          
+          def request_json(host, path, headers):
+              if (host, path) not in {(MGMT, AUTH_PATH), (MGMT, REST_PATH), (AUTH_HOST, HEALTH_PATH)}:
+                  raise Blocked('TARGET_MISMATCH')
+              conn = http.client.HTTPSConnection(host, timeout=12, context=ssl.create_default_context())
+              start = time.monotonic()
+              try:
+                  conn.request('GET', path, headers={**headers, 'Accept': 'application/json', 'Cache-Control': 'no-cache, no-store'})
+                  response = conn.getresponse()
+                  if response.status != 200:
+                      raise Blocked('HTTP_' + str(response.status))
+                  if response.getheader('Content-Type', '').split(';')[0].strip().lower() != 'application/json':
+                      raise Blocked('CONTENT_TYPE')
+                  raw = response.read(MAX_BYTES + 1)
+                  if time.monotonic() - start > 20:
+                      raise Blocked('DEADLINE')
+                  return decode(raw)
+              except Blocked:
+                  raise
+              except Exception:
+                  raise Blocked('TRANSPORT_FAILURE') from None
+              finally:
+                  conn.close()
+          
+          def scalar(obj, key, expected):
+              if key not in obj:
+                  return {'state': 'MISSING'}
+              value = obj[key]
+              if type(value) is not type(expected):
+                  return {'state': 'INVALID_TYPE'}
+              if type(value) is int and not 0 <= value <= 31_536_000:
+                  return {'state': 'INVALID_RANGE'}
+              return {'state': 'MATCH' if value == expected else 'DRIFT', 'value': value}
+          
+          def schemas(obj, key, expected=None):
+              if key not in obj:
+                  return {'state': 'MISSING'}
+              if type(obj[key]) is not str:
+                  return {'state': 'INVALID_TYPE'}
+              text = obj[key]
+              if len(text) > 256:
+                  return {'state': 'INVALID_RANGE'}
+              values = [v.strip() for v in text.split(',')] if text.strip() else []
+              if len(values) != len(set(values)) or any(v not in KNOWN_SCHEMAS for v in values):
+                  return {'state': 'UNRECOGNIZED_SCHEMA'}
+              if expected is None:
+                  return {'state': 'BASELINE_REVIEW_REQUIRED', 'value': values}
+              return {'state': 'MATCH' if set(values) == set(expected) else 'DRIFT', 'value': values}
+          
+          def projection(auth, rest, health):
+              if any(type(x) is not dict for x in (auth, rest, health)):
+                  raise Blocked('INVALID_JSON_ROOT')
+              a = {key: scalar(auth, key, expected) for key, expected in EXPECTED.items()}
+              for prefix in ('hook_', 'mfa_'):
+                  if any(k.startswith(prefix) and k.endswith('_enabled') and k not in EXPECTED for k in auth):
+                      a['unknown_' + prefix.rstrip('_') + '_flag'] = {'state': 'UNREVIEWED_FIELD'}
+              r = {'db_schema': schemas(rest, 'db_schema', ['public', 'graphql_public']),
+                   'db_extra_search_path': schemas(rest, 'db_extra_search_path')}
+              h = {'provider': {'state': 'MATCH' if health.get('name') == 'GoTrue' else 'DRIFT'},
+                   'version': {'state': 'MATCH' if health.get('version') == 'v0.0.0' else 'DRIFT'}}
+              if h['version']['state'] == 'MATCH':
+                  h['version']['value'] = 'v0.0.0'
+              fields = [*a.values(), *r.values(), *h.values()]
+              acceptable = all(f['state'] in ('MATCH', 'BASELINE_REVIEW_REQUIRED') for f in fields)
+              return {'project': REF, 'mode': 'REVIEW_ONLY',
+                      'status': 'REVIEW_REQUIRED' if acceptable else 'BLOCKED',
+                      'runtime_authorized': False, 'auth': a, 'data_api': r, 'health': h}
+          
+          def collect(pat, publishable, fetch):
+              # Explicit injected transport; no live entrypoint.
+              if not isinstance(pat, str) or not re.fullmatch(r'sbp_fc[A-Za-z0-9_-]{12,512}', pat):
+                  raise Blocked('SCOPED_TOKEN_REQUIRED')
+              if not isinstance(publishable, str) or not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]{12,512}', publishable):
+                  raise Blocked('PUBLISHABLE_KEY_REQUIRED')
+              t = time.monotonic()
+              a = fetch(MGMT, AUTH_PATH, {'Authorization': 'Bearer ' + pat})
+              r = fetch(MGMT, REST_PATH, {'Authorization': 'Bearer ' + pat})
+              h = fetch(AUTH_HOST, HEALTH_PATH, {'apikey': publishable})
+              if time.monotonic() - t > 60:
+                  raise Blocked('COLLECTION_DEADLINE')
+              result = projection(a, r, h)
+              result['collected_at_utc'] = dt.datetime.now(dt.timezone.utc).isoformat()
+              return result
+          RT08_CORE
+          cat > test_rt08_collect.py <<'RT08_TESTS'
+          import json
+          import unittest
+          from unittest.mock import patch
+          import rt08_collect as c
+          
+          A = dict(c.EXPECTED, jwt_secret='DO_NOT_OUTPUT', smtp_pass='DO_NOT_OUTPUT')
+          R = {'db_schema': 'public,graphql_public', 'db_extra_search_path': 'public,extensions', 'jwt_secret': 'DO_NOT_OUTPUT'}
+          H = {'name':'GoTrue','version':'v0.0.0'}
+          PAT='sbp_fc'+'x'*40
+          KEY='sb_publishable_'+'y'*40
+          
+          class Tests(unittest.TestCase):
+              def setUp(self):
+                  # Any unmocked socket connection is a test failure.
+                  self.network = patch('socket.create_connection', side_effect=AssertionError('NETWORK_FORBIDDEN'))
+                  self.network.start()
+                  self.addCleanup(self.network.stop)
+              def p(self,a=None,r=None,h=None):
+                  return c.projection(A if a is None else a,R if r is None else r,H if h is None else h)
+              def test_01_nominal_review_not_go(self):
+                  p=self.p(); self.assertEqual(p['status'],'REVIEW_REQUIRED'); self.assertFalse(p['runtime_authorized'])
+              def test_02_no_secrets(self): self.assertNotIn('DO_NOT_OUTPUT',json.dumps(self.p()))
+              def test_03_missing(self):
+                  a=dict(A);del a['jwt_exp'];self.assertEqual(self.p(a)['status'],'BLOCKED')
+              def test_04_null(self): self.assertEqual(self.p(dict(A,sessions_timebox=None))['status'],'BLOCKED')
+              def test_05_bool_not_int(self): self.assertEqual(self.p(dict(A,jwt_exp=True))['status'],'BLOCKED')
+              def test_06_number_not_bool(self): self.assertEqual(self.p(dict(A,sessions_single_per_user=0))['status'],'BLOCKED')
+              def test_07_string_not_number(self): self.assertEqual(self.p(dict(A,jwt_exp='1800'))['status'],'BLOCKED')
+              def test_08_rotation_drift(self): self.assertEqual(self.p(dict(A,refresh_token_rotation_enabled=False))['status'],'BLOCKED')
+              def test_09_hook_enabled(self): self.assertEqual(self.p(dict(A,hook_custom_access_token_enabled=True))['status'],'BLOCKED')
+              def test_10_unknown_hook(self): self.assertEqual(self.p(dict(A,hook_new_enabled=False))['status'],'BLOCKED')
+              def test_11_mfa_drift(self): self.assertEqual(self.p(dict(A,mfa_phone_verify_enabled=True))['status'],'BLOCKED')
+              def test_12_schema_order(self): self.assertEqual(self.p(r=dict(R,db_schema='graphql_public, public'))['data_api']['db_schema']['state'],'MATCH')
+              def test_13_private_schema(self):
+                  p=self.p(r=dict(R,db_schema='public,synthetic_unknown'));self.assertEqual(p['status'],'BLOCKED');self.assertNotIn('synthetic_unknown',json.dumps(p))
+              def test_14_schema_missing(self): self.assertEqual(self.p(r={'db_schema':'public,graphql_public'})['status'],'BLOCKED')
+              def test_15_extra_path_not_approved(self): self.assertEqual(self.p()['data_api']['db_extra_search_path']['state'],'BASELINE_REVIEW_REQUIRED')
+              def test_16_version_drift(self): self.assertEqual(self.p(h=dict(H,version='v9.9.9'))['status'],'BLOCKED')
+              def test_17_duplicate_json(self):
+                  with self.assertRaises(c.Blocked):c.decode(b'{"jwt_exp":1800,"jwt_exp":0}')
+              def test_18_invalid_json(self):
+                  with self.assertRaises(c.Blocked):c.decode(b'not-json')
+              def test_19_nonfinite(self):
+                  with self.assertRaises(c.Blocked):c.decode(b'{"x":NaN}')
+              def test_20_exact_requests(self):
+                  calls=[]
+                  def fetch(host,path,headers):
+                      calls.append((host,path,headers));return [A,R,H][len(calls)-1]
+                  out=c.collect(PAT,KEY,fetch);self.assertEqual(len(calls),3);self.assertEqual(calls[0],(c.MGMT,c.AUTH_PATH,{'Authorization':'Bearer '+PAT}));self.assertEqual(calls[1][1],c.REST_PATH);self.assertEqual(calls[2],(c.AUTH_HOST,c.HEALTH_PATH,{'apikey':KEY}));self.assertNotIn(PAT,json.dumps(out));self.assertNotIn(KEY,json.dumps(out))
+              def test_21_network_failure(self):
+                  def fetch(*_):raise c.Blocked('TRANSPORT_FAILURE')
+                  with self.assertRaises(c.Blocked):c.collect(PAT,KEY,fetch)
+              def test_22_no_global_pat(self):
+                  with self.assertRaises(c.Blocked):c.collect('sbp_'+'a'*40,KEY,lambda *_:None)
+              def test_23_no_secret_key(self):
+                  with self.assertRaises(c.Blocked):c.collect(PAT,'sb_secret_'+'a'*40,lambda *_:None)
+              def test_24_wrong_target(self):
+                  with self.assertRaises(c.Blocked):c.request_json('example.com',c.AUTH_PATH,{})
+              def test_25_redirect_refused(self):
+                  with patch.object(c.http.client,'HTTPSConnection') as conn:
+                      conn.return_value.getresponse.return_value.status=302
+                      with self.assertRaisesRegex(c.Blocked,'HTTP_302'):c.request_json(c.MGMT,c.AUTH_PATH,{})
+                      conn.return_value.request.assert_called_once()
+              def test_26_transport_sanitized(self):
+                  with patch.object(c.http.client,'HTTPSConnection') as conn:
+                      conn.return_value.request.side_effect=OSError('DO_NOT_OUTPUT')
+                      with self.assertRaisesRegex(c.Blocked,'^TRANSPORT_FAILURE$'):c.request_json(c.MGMT,c.AUTH_PATH,{})
+              def test_27_http401(self):
+                  with patch.object(c.http.client,'HTTPSConnection') as conn:
+                      conn.return_value.getresponse.return_value.status=401
+                      with self.assertRaisesRegex(c.Blocked,'HTTP_401'):c.request_json(c.MGMT,c.AUTH_PATH,{})
+              def test_28_uncached_fresh_reads(self):
+                  calls=[]
+                  def fetch(host,path,headers):
+                      calls.append(path);return {c.AUTH_PATH:A,c.REST_PATH:R,c.HEALTH_PATH:H}[path]
+                  c.collect(PAT,KEY,fetch);c.collect(PAT,KEY,fetch);self.assertEqual(len(calls),6)
+              def test_29_unknown_mfa(self):self.assertEqual(self.p(dict(A,mfa_new_enabled=True))['status'],'BLOCKED')
+              def test_30_extra_path_unknown(self):self.assertEqual(self.p(r=dict(R,db_extra_search_path='synthetic_unknown'))['status'],'BLOCKED')
+              def test_31_response_too_large(self):
+                  with self.assertRaises(c.Blocked):c.decode(b'x'*(c.MAX_BYTES+1))
+              def test_32_no_runtime_override(self):self.assertFalse(self.p(dict(A,qualified=True,runtime_authorized=True))['runtime_authorized'])
+          
+          if __name__=='__main__':unittest.main(verbosity=2)
+          RT08_TESTS
+          python3 -m unittest -v
