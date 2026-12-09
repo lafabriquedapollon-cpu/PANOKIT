@@ -26,3 +26,16 @@ for(const path of approvedHomeImages)test('exact public image '+path,()=>{
  assert(!allowedRequest('http://user:pass@127.0.0.1:3000'+path,'GET','image'));
 });
 for(const path of ['/visuals/accueil/ACC-CAT-07.webp','/visuals/accueil/ACC-HERO-02.webp','/visuals/accueil/acc-hero-01.webp','/visuals/other/ACC-HERO-01.webp','/visuals/accueil/ACC-HERO-01.png','/visuals/accueil/%41CC-HERO-01.webp','/visuals/accueil/../accueil/ACC-HERO-01.webp','/visuals/private/customer.webp'])test('deny unapproved image '+path,()=>assert(!allowedRequest(ORIGIN+path,'GET','image')));
+
+// Four exact catalogue images; preserve every previous boundary.
+const approvedCatalogueImages=['CAT-ENS-01','CAT-ENS-02','CAT-ENS-03','CAT-ENS-04'].map(id=>'/visuals/catalogue/'+id+'.webp');
+for(const path of approvedCatalogueImages)test('exact public catalogue image '+path,()=>{
+ const url=ORIGIN+path;
+ for(const method of ['GET','HEAD'])assert(allowedRequest(url,method,'image'));
+ for(const method of ['POST','PUT','PATCH','DELETE','OPTIONS'])assert(!allowedRequest(url,method,'image'));
+ for(const type of ['document','fetch','xhr','script','stylesheet','font','media','other'])assert(!allowedRequest(url,'GET',type));
+ assert(!allowedRequest(url,'GET','image',true));
+ for(const suffix of ['?v=1','#fragment','/extra','.svg','?'])assert(!allowedRequest(url+suffix,'GET','image'));
+ for(const origin of ['https://example.invalid','https://127.0.0.1:3000','http://127.0.0.1:39177','http://localhost:3000','http://user:pass@127.0.0.1:3000'])assert(!allowedRequest(origin+path,'GET','image'));
+});
+for(const path of ['/visuals/catalogue/CAT-ENS-05.webp','/visuals/catalogue/cat-ens-01.webp','/visuals/catalogue/CAT-ENS-01.png','/visuals/catalogue/%43AT-ENS-01.webp','/visuals/catalogue/../catalogue/CAT-ENS-01.webp','/visuals/catalogue//CAT-ENS-01.webp','/visuals/workshop/r7-hero.webp','/visuals/workshop/r7-sign.webp','/visuals/workshop/r7-store.webp','/visuals/private/customer.webp'])test('deny out-of-scope visual '+path,()=>assert(!allowedRequest(ORIGIN+path,'GET','image')));

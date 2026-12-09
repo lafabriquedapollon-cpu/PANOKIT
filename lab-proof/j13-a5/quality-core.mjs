@@ -1,7 +1,7 @@
 export const BASELINE='0a1276b2ffcaff6e3d7e71af2c750e3091dc6521';
 export const ORIGIN='http://127.0.0.1:3000';
 const paths=['/','/ar','/catalogue/enseignes','/catalogue/enseignes/lumineuses','/catalogue/enseignes/lumineuses/caisson-rectangulaire','/studio','/prix-livraison'];
-const homeImagePaths=new Set([
+const approvedVisualPaths=new Set([
  '/visuals/accueil/ACC-HERO-01.webp',
  '/visuals/accueil/ACC-CAT-01.webp',
  '/visuals/accueil/ACC-CAT-02.webp',
@@ -9,6 +9,10 @@ const homeImagePaths=new Set([
  '/visuals/accueil/ACC-CAT-04.webp',
  '/visuals/accueil/ACC-CAT-05.webp',
  '/visuals/accueil/ACC-CAT-06.webp',
+ '/visuals/catalogue/CAT-ENS-01.webp',
+ '/visuals/catalogue/CAT-ENS-02.webp',
+ '/visuals/catalogue/CAT-ENS-03.webp',
+ '/visuals/catalogue/CAT-ENS-04.webp',
 ]);
 export function matrix(){
  return ['fr','ar'].flatMap(lang=>[390,1440].flatMap(width=>[
@@ -21,7 +25,7 @@ export function allowedRequest(raw,method,type,navigation=false){
   if(u.origin!==ORIGIN||u.username||u.password||!['GET','HEAD'].includes(method))return false;
   const publicPage=paths.includes(u.pathname);
   if(navigation||type==='document')return publicPage||['/robots.txt','/sitemap.xml'].includes(u.pathname);
-  if(type==='image'&&homeImagePaths.has(u.pathname)&&raw===ORIGIN+u.pathname)return true;
+  if(type==='image'&&approvedVisualPaths.has(u.pathname)&&raw===ORIGIN+u.pathname)return true;
   if(publicPage&&['fetch','xhr'].includes(type))return true;
   if(['/robots.txt','/sitemap.xml'].includes(u.pathname)&&['fetch','xhr'].includes(type))return true;
   return ['script','stylesheet','image','font','media'].includes(type)&&!u.pathname.startsWith('/api/')&&/^\/(?:_next\/static\/|_next\/image$|images\/|studio-v4\/|[^/]+\.(?:ico|png|svg|webp|woff2?|jpg|jpeg)$)/i.test(u.pathname);
