@@ -57,6 +57,16 @@ jobs:
           (cd "$J06_EVIDENCE"; sha256sum *.png *.json server.log > SHA256SUMS; sha256sum -c SHA256SUMS)
           test "$result" = 0
           test "$(find "$J06_EVIDENCE" -maxdepth 1 -name '*.png' | wc -l)" = 16
+          # J13 A4.4: independent public segments, same isolated server; no LAB.
+          git merge-base --is-ancestor e28d130639c717359c0952ef207013a9e93b4983 HEAD
+          export J13_BASELINE="e28d130639c717359c0952ef207013a9e93b4983"
+          export J13_EVIDENCE="$RUNNER_TEMP/j13-a44-evidence"
+          mkdir -p "$J13_EVIDENCE"
+          node --test lab-proof/j13-a44/boundary.test.mjs
+          node --check lab-proof/j13-a44/qualify-public.mjs
+          node lab-proof/j13-a44/qualify-public.mjs
+          test "$(find "$J13_EVIDENCE" -maxdepth 1 -name '*.png' | wc -l)" = 12
+          (cd "$J13_EVIDENCE"; sha256sum *.png report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
       - name: Upload J06 evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -65,3 +75,11 @@ jobs:
           path: ${{ runner.temp }}/j06-evidence
           retention-days: 30
           if-no-files-found: error
+      - name: Upload J13 A4.4 evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: j13-a44-public-evidence
+          path: ${{ runner.temp }}/j13-a44-evidence
+          retention-days: 30
+          if-no-files-found: warn
