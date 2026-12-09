@@ -1,0 +1,161 @@
+/* Catalogue detail styles; common chrome lives in the existing ADM-01 stylesheet. */
+.catlab .cat-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;min-width:0}
+.catlab .cat-tabs button{min-width:0;overflow-wrap:anywhere;padding:8px;flex-direction:column;justify-content:center;font-size:12px}
+.catlab .cat-tabs button[aria-current]{background:var(--warm);color:var(--orange);border-color:var(--orange)}
+.catlab .catpanel{min-width:0;overflow:visible}
+.catlab .catcontent{padding:0 16px 16px;display:grid;gap:14px;min-width:0}
+.catlab .catcontent>footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
+.catlab .catfilters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.catlab .catfilters label{display:grid;gap:5px;min-width:0;font-weight:700;color:var(--muted)}
+.catlab .catfilters :is(input,select){width:100%;min-width:0;min-height:44px;padding:8px;border:1px solid #8c8276;border-radius:8px;background:white;font:inherit;color:var(--ink)}
+.catlab .catfilters input{direction:ltr}
+.catlab .catrows{display:grid;gap:7px}
+.catlab .catrows button,.catlab .catrows article{display:flex;justify-content:space-between;gap:8px;text-align:start;padding:10px 12px;min-height:48px;min-width:0;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:8px;background:white}
+.catlab .catrows button{border-color:#8c8276;justify-content:space-between}
+.catlab .cat-rowmeta{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:7px;font-size:12px;font-weight:500;color:var(--muted)}
+.catlab .cat-state{display:inline-block;width:max-content;max-width:100%;padding:3px 8px;color:var(--orange);background:var(--warm);border-radius:5px;font-size:12px;font-weight:700;overflow-wrap:anywhere}
+.catlab .catpager{display:flex;justify-content:space-between;gap:8px}
+.catlab .catcontext{padding:10px 12px;background:var(--paper);border:1px solid var(--line);border-radius:8px;font-weight:700;overflow-wrap:anywhere}
+.catlab .catsections{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.catlab .catsections button{min-width:0;overflow-wrap:anywhere;font-size:12px}
+.catlab .catsections button[aria-pressed=true]{background:var(--warm);color:var(--orange);border-color:var(--orange)}
+.catlab .cat-details{display:grid;gap:12px;min-width:0}
+.catlab .cat-group{border:1px solid var(--line);border-radius:10px;background:#fff;min-width:0}
+.catlab .cat-group h3{font-size:14px;font-weight:800;padding:10px 12px;background:#f6f3ee;border-radius:10px 10px 0 0;color:var(--ink)}
+.catlab .cat-group dl{margin:0;padding:0 12px}
+.catlab .cat-group dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px;padding:9px 0;border-top:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.catlab dt{font-size:13px;color:var(--muted);font-weight:600}
+.catlab dd{margin:0;font-size:14px;font-weight:600}
+.catlab .cat-summary,.catlab .cat-note{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper);display:grid;gap:6px}
+.catlab .cat-evidence{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.catlab .cat-evidence article,.catlab .cat-product{display:flex;align-items:center;gap:12px;padding:13px;border:1px solid var(--line);border-radius:10px;min-width:0;overflow-wrap:anywhere}
+.catlab .cat-evidence article>div,.catlab .cat-product>div{flex:1;min-width:0}
+.catlab .cat-evidence article svg{color:var(--orange)}
+.catlab .cat-evidence h3,.catlab .cat-product h3{font-size:14px;font-weight:800}
+.catlab .cat-evidence p,.catlab .cat-product p{color:var(--muted);font-size:12px;margin-top:4px}
+.catlab [role=alert],.catlab [role=status]{padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow-wrap:anywhere}
+.catlab [role=alert] button{margin-inline-start:8px}
+.catlab .catpanel :is(button,input,select){scroll-margin-block:14px 90px}
+@media(max-width:1050px){.catlab .cat-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.catlab .cat-tabs{order:3;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.catlab .catpanel{order:4}.catlab .cat-tabs button{font-size:11px;padding:5px;gap:3px;min-height:56px}.catlab .catcontent{padding:0 10px 12px;gap:10px}.catlab .catfilters{grid-template-columns:1fr 1fr;gap:7px}.catlab .catfilters>button{grid-column:1/-1}.catlab .catsections{grid-template-columns:repeat(2,minmax(0,1fr))}.catlab .cat-evidence{grid-template-columns:1fr}.catlab .cat-product{flex-wrap:wrap}.catlab .cat-product button{width:100%}.catlab .cat-rowmeta{font-size:11px}.catlab .cat-group dl>div{grid-template-columns:1fr;gap:3px}.catlab .cat-group h3{font-size:13px}.catlab .adm-foot{order:5}.catlab .adm-guard>b{white-space:normal}.catlab .catrows button{flex-wrap:wrap}}
+
+.catlab[lang=ar]{font-family:"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;line-height:1.6}
+.catlab[lang=ar] :is(.cat-evidence h3,.cat-group h3,.cat-product h3){font-size:14px;line-height:1.6}
+.catlab[lang=ar] :is(.cat-evidence p,.cat-product p,.cat-tabs button,.catsections button,.cat-rowmeta){font-size:13px;line-height:1.6}
+.catlab[lang=ar] :is(.adm-guard p,.adm-demo strong,.adm-top p){font-size:12px}
+.catlab .adm-main{min-width:0}
+.catlab .adm-nav button[aria-current=page]{border-inline-start-color:var(--accent)}
+
+.catlab .draft-editor{min-width:0;overflow:visible}
+.catlab .draft-body{padding:0 16px 16px;display:grid;gap:12px}
+.catlab .draft-start{justify-self:start;color:var(--orange)}
+.catlab .draft-open{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.catlab .draft-editor label:not(.draft-check){display:grid;gap:4px;min-width:0;font-weight:600;color:var(--muted)}
+.catlab .draft-editor input:not([type=checkbox]){min-height:44px;width:100%;min-width:0;border-radius:8px;padding:9px;background:white}
+.catlab .draft-form{min-width:0;margin:0;padding:0;border:0;display:grid;gap:12px}
+.catlab .draft-form details{min-width:0;border:1px solid var(--line);border-radius:10px;background:white;padding:10px}
+.catlab .draft-form summary{min-height:44px;cursor:pointer;font-weight:800;padding:10px 3px}
+.catlab .draft-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:8px 0}
+.catlab .draft-bom{min-width:0;border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:8px}
+.catlab .draft-check{display:flex;min-height:44px;align-items:center;gap:8px;overflow-wrap:anywhere}
+.catlab .draft-check input{width:20px;height:20px;flex:none;accent-color:var(--orange)}
+.catlab .draft-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.catlab .draft-actions button:last-child:not(:disabled){background:var(--orange);color:white}
+@media(max-width:760px){.catlab .draft-editor{order:3}.catlab .draft-body{padding:0 10px 12px}.catlab .draft-fields,.catlab .draft-open{grid-template-columns:minmax(0,1fr)}.catlab .draft-actions>button{width:100%}}
+
+/* R6: keep the action reachable above the mobile fixed navigation. */
+.catlab .review-panel :is(button,input),.catlab .draft-editor :is(button,input,summary){scroll-margin-block-end:112px}
+.catlab :is(button,input,summary):focus-visible{outline:3px solid #a33c00;outline-offset:3px}
+.catlab .draft-editor input:not([type=checkbox]),.catlab .review-panel input:not([type=radio]):not([type=checkbox]){border:1px solid #8c8276;color:var(--ink)}
+.catlab .review-panel fieldset>button{min-height:44px;white-space:normal}
+@media(max-width:760px){.catlab .adm-main{padding-bottom:132px}.catlab .review-panel fieldset>button{width:100%}.catlab .draft-check{min-height:44px}}
+
+/* R8: catalogue-only density, readable rows and unobscured short-view navigation. */
+.catlab .adm-top h1{font-size:clamp(24px,2.2vw,32px);line-height:1.25}
+.catlab .adm-intro{min-width:0;overflow-wrap:anywhere}
+.catlab .adm-guard>div{min-width:0;flex:1}
+.catlab .adm-guard strong,.catlab .adm-demo strong{overflow-wrap:anywhere}
+.catlab .cat-group dl>div:first-child{border-top:0}
+.catlab .cat-group :is(dt,dd){line-height:1.5;overflow-wrap:anywhere}
+.catlab .cat-group dd{font-variant-numeric:tabular-nums}
+.catlab .catpanel :is(button,input,select,summary):focus-visible{outline-offset:2px}
+@media(min-width:1051px){.catlab .cat-details{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}.catlab .cat-details>:not(.cat-group){grid-column:1/-1}}
+@media(max-width:760px){
+ .catlab .adm-main{gap:8px;padding-inline:12px}
+ .catlab .adm-guard{padding:8px 10px;align-items:flex-start}
+ .catlab .adm-demo{padding:6px 10px;flex-wrap:nowrap;align-items:flex-start}
+ .catlab .adm-demo strong{font-size:11px;line-height:1.45}
+ .catlab .cat-tabs button{font-size:12px;min-height:52px}
+ .catlab .cat-group dl>div{padding:8px 0}
+}
+@media(min-width:480px) and (max-width:760px){.catlab .cat-tabs button{flex-direction:row;min-height:44px;gap:6px}}
+@media(max-width:760px) and (max-height:500px){
+ .catlab{padding-bottom:0}
+ .catlab .adm-main{padding-bottom:16px}
+ .catlab .adm-bottom{position:static;box-shadow:none}
+ .catlab .catpanel :is(button,input,select,summary),.catlab .draft-editor :is(button,input,summary),.catlab .review-panel :is(button,input){scroll-margin-block:12px}
+}
+
+/* R9: catalogue LAB only. Preserve all warnings and business behavior. */
+.catlab .cat-group dl>div{gap:8px}
+.catlab .cat-group dt{font-weight:500}
+.catlab .review-panel .draft-check{border:1px solid #ded6cb;border-radius:8px;padding:8px 12px;min-height:48px;gap:10px}
+.catlab .review-panel .draft-check:focus-within{border-color:var(--orange)}
+.catlab .review-panel fieldset>button{min-height:48px}
+.catlab .review-panel .draft-check input{accent-color:var(--orange);width:20px;height:20px;flex:none}
+@media(max-width:760px){
+ .catlab{font-size:14px;padding-bottom:72px}
+ .catlab .adm-main{padding-bottom:24px;gap:9px}
+ .catlab .adm-mobilebrand{padding-block:3px}
+ .catlab .adm-intro h1{font-size:24px;line-height:1.2}
+ .catlab .adm-top p{font-size:13px;line-height:1.4;margin-top:3px}
+ .catlab .adm-top p:after{display:none}
+ .catlab .adm-eyebrow{font-size:10px}
+ .catlab .adm-guard{padding:8px 9px;gap:8px;min-height:0}
+ .catlab .adm-guard p{font-size:12px;line-height:1.4}
+ .catlab .adm-demo{padding:6px 9px;gap:7px}
+ .catlab .adm-demo strong{font-size:12px;line-height:1.4}
+ .catlab .cat-tabs{gap:8px}
+ .catlab .cat-tabs button{font-size:13px;line-height:1.3;min-height:52px;padding:6px}
+ .catlab .catpanel>.adm-panelhead p{display:none}
+ .catlab .catpanel>.adm-panelhead{padding-block:10px}
+ .catlab .catcontent{gap:12px}
+ .catlab .catsections{gap:8px}
+ .catlab .catsections button{font-size:13px;min-height:48px}
+ .catlab .cat-group dt{font-size:13px}
+ .catlab .cat-group dd{font-size:15px}
+ .catlab .review-panel .draft-body{gap:14px}
+ .catlab .review-panel .draft-form{gap:12px}
+ .catlab .review-panel .cat-note{font-size:14px;line-height:1.5}
+ .catlab .adm-foot{font-size:12px}
+ .catlab .adm-bottom button{font-size:11px;min-height:49px}
+}
+@media(max-width:760px) and (max-height:500px), (max-width:360px){
+ .catlab{padding-bottom:0}
+ .catlab .adm-main{padding-bottom:16px}
+ .catlab .adm-bottom{position:static;box-shadow:none}
+ .catlab .catpanel :is(button,input,select,summary),.catlab .draft-editor :is(button,input,summary),.catlab .review-panel :is(button,input){scroll-margin-block:12px}
+}
+@media(min-width:480px) and (max-width:760px) and (max-height:500px){
+ .catlab .adm-brand{font-size:21px}
+ .catlab .adm-intro h1{font-size:22px}
+ .catlab .adm-main{gap:6px;padding-top:7px}
+ .catlab .cat-tabs button{min-height:44px}
+ .catlab .adm-guard{padding-block:5px}
+ .catlab .adm-demo{padding-block:5px}
+}
+
+/* R10: narrow catalogue navigation only; preserve DOM order and permissions. */
+@media(max-width:360px){
+ .catlab .adm-bottom{position:static;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:10px 12px;background:#fff;border-top:1px solid var(--line)}
+ .catlab .adm-bottom button{grid-column:span 2;min-width:0;min-height:52px;padding:8px 4px;gap:4px;font-size:12px;line-height:1.35;border:1px solid #cfc5b8;border-radius:9px;text-align:center;white-space:normal;overflow-wrap:anywhere}
+ .catlab .adm-bottom button:nth-child(n+4){grid-column:span 3}
+ .catlab .adm-bottom button[aria-current=page]{border-color:var(--orange);background:var(--warm)}
+ .catlab .adm-bottom button span{max-width:100%;overflow-wrap:anywhere}
+ .catlab .adm-bottom button:focus-visible{outline-offset:2px}
+}
+
+/* R10 focus: the fixed five-item bar has only 1px between buttons. Keep the 3px ring inside its own target. */
+@media(min-width:361px) and (max-width:760px){
+ .catlab .adm-bottom button:focus-visible{outline-offset:-3px}
+}
