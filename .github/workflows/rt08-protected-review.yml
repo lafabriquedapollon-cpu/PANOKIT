@@ -307,7 +307,7 @@ jobs:
           RT08_TESTS
           python3 -m unittest -v
   collect:
-    if: ${{ github.repository_id == '1473720050' && github.ref == 'refs/heads/review/j10d-rt08-ci-20261209' && github.event.head_commit.message == 'chore(rt08): authorize one read-only collection' }}
+    if: ${{ github.repository_id == '1473720050' && github.ref == 'refs/heads/review/j10d-rt08-ci-20261209' && github.event.head_commit.message == 'RT08_COLLECT_ONCE_APPROVED' }}
     needs: adapter-tests
     environment: rt08-lab-read
     runs-on: ubuntu-latest
