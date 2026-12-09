@@ -67,6 +67,16 @@ jobs:
           node lab-proof/j13-a44/qualify-public.mjs
           test "$(find "$J13_EVIDENCE" -maxdepth 1 -name '*.png' | wc -l)" = 12
           (cd "$J13_EVIDENCE"; sha256sum *.png report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+          # J13 A5: baseline observation only; existing loopback public server.
+          git merge-base --is-ancestor 0a1276b2ffcaff6e3d7e71af2c750e3091dc6521 HEAD
+          export J13_A5_BASELINE="0a1276b2ffcaff6e3d7e71af2c750e3091dc6521"
+          export J13_A5_EVIDENCE="$RUNNER_TEMP/j13-a5-evidence"
+          mkdir -p "$J13_A5_EVIDENCE"
+          node --test lab-proof/j13-a5/quality-core.test.mjs
+          node --check lab-proof/j13-a5/qualify-quality.mjs
+          node lab-proof/j13-a5/qualify-quality.mjs
+          (cd "$J13_A5_EVIDENCE"; sha256sum quality-report.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+          test -s "$J13_A5_EVIDENCE/quality-report.json"
       - name: Upload J06 evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -81,5 +91,13 @@ jobs:
         with:
           name: j13-a44-public-evidence
           path: ${{ runner.temp }}/j13-a44-evidence
+          retention-days: 30
+          if-no-files-found: warn
+      - name: Upload J13 A5 evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: j13-a5-public-quality-evidence
+          path: ${{ runner.temp }}/j13-a5-evidence
           retention-days: 30
           if-no-files-found: warn
