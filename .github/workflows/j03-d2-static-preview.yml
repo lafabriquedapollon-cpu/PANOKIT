@@ -2,8 +2,11 @@ name: J03 D2 static synthetic preview (no deploy)
 on:
   push:
     branches:
+      - main
       - quality/j03-d2-preview-20261207
       - quality/j03-d2-h02-r4-20261208
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
