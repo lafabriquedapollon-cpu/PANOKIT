@@ -1,0 +1,13 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {matrix,ORIGIN,allowedRequest,median,maxSessionCLS,contrastRatio} from './quality-core.mjs';
+test('24 unique configurations, all exact public documents',()=>{const m=matrix();assert.equal(m.length,24);assert.equal(new Set(m.map(x=>x.key)).size,24);assert.equal(m.filter(x=>x.surface==='home').length,4);for(const s of m){assert(allowedRequest(s.url,'GET','document',true));assert.equal(s.dir,s.lang==='ar'?'rtl':'ltr');}});
+for(const p of ['/api','/api/private','/action','/checkout','/bat/react-proof','/workshop/react-proof','/j07-lab','/admin'])test('deny '+p,()=>{assert(!allowedRequest(ORIGIN+p,'GET','document',true));assert(!allowedRequest(ORIGIN+p,'GET','fetch'));});
+for(const [url,method,type,nav] of [['https://example.invalid/','GET','document',true],['http://127.0.0.1:39177/','GET','document',true],['http://user:pass@127.0.0.1:3000/','GET','document',true],[ORIGIN+'/studio','POST','fetch',false],[ORIGIN+'/images/a.webp','GET','document',true],[ORIGIN+'/api/private.png','GET','image',false],['not a URL','GET','document',true]])test('deny '+method+' '+url+' '+type,()=>assert(!allowedRequest(url,method,type,nav)));
+for(const [p,type] of [['/_next/static/chunk.js','script'],['/images/a.webp','image'],['/studio-v4/master.svg','image'],['/robots.txt','document'],['/sitemap.xml','document'],['/studio?lang=ar','fetch']])test('allow '+p,()=>assert(allowedRequest(ORIGIN+p,'GET',type)));
+test('median 3 samples',()=>assert.equal(median([3,1,2]),2));
+test('median even samples',()=>assert.equal(median([4,2]),3));
+test('missing measurement is not zero',()=>{for(const v of [[],[0,null],[1,NaN],[-1,2]])assert.equal(median(v),null);});
+test('CLS session windows ignore input and split by gap',()=>assert.equal(maxSessionCLS([{startTime:0,value:.1},{startTime:500,value:.2},{startTime:750,value:1,hadRecentInput:true},{startTime:1600,value:.25}]),.1+.2));
+test('CLS window max duration',()=>{const e=Array.from({length:7},(_,i)=>({startTime:i*900,value:.1}));assert(Math.abs(maxSessionCLS(e)-.6)<1e-8);});
+test('contrast black/white and invalid samples',()=>{assert.equal(contrastRatio([0,0,0],[255,255,255]),21);assert.equal(contrastRatio([0,0,0],[0,0,0]),1);assert.equal(contrastRatio([256,0,0],[0,0,0]),null);});
