@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {chromium} from '/tmp/panokit-playwright/node_modules/playwright/index.mjs';
 
 // Browser proof against the actual loopback broker and disposable PG17.
-export async function runM5({broker,next,provision,latestOtp,otpCount,decisionRow,count}){
+export async function runM5({broker,next,provision,latestOtp,otpCount,decisionRow,count,expectedCaseId}){
  const origin=process.env.J08_D2_REACT_ORIGIN,out=process.env.J08_D2_EVIDENCE;
  assert.equal(origin,'http://127.0.0.1:39178');assert(out);
  const browser=await chromium.launch({headless:true}),contexts=[],checks=[],captures=[];
@@ -44,7 +44,7 @@ export async function runM5({broker,next,provision,latestOtp,otpCount,decisionRo
     const m=latestOtp(),entry=lang==='ar'?m.code.replace(/[0-9]/g,c=>String.fromCharCode(0x660+Number(c))):m.code;
     await p.getByTestId('bat-otp').fill(entry);check(key+'/normalized',await p.getByTestId('bat-otp').inputValue()===m.code);
     await p.getByTestId('bat-confirm').focus();await p.keyboard.press('Enter');await state(p,'approved');
-    check(key+'/approved-focus',await focus(p,'main h1'));check(key+'/focus-style',await p.locator('main h1').evaluate(el=>getComputedStyle(el).outlineColor==='rgb(28, 110, 158)'&&getComputedStyle(el).outlineWidth==='3px'));check(key+'/approved-pg',(await decisionRow()).decision==='approved'&&(await decisionRow()).locale===lang&&await count()===1&&mutations.length===2);
+    check(key+'/approved-focus',await focus(p,'main h1'));check(key+'/focus-style',await p.locator('main h1').evaluate(el=>getComputedStyle(el).outlineColor==='rgb(28, 110, 158)'&&getComputedStyle(el).outlineWidth==='3px'));check(key+'/approved-pg',(await decisionRow()).decision==='approved'&&b.caseId===expectedCaseId&&(await decisionRow()).digest===b.expectedDigest&&(await decisionRow()).locale===lang&&await count()===1&&mutations.length===2);
     check(key+'/approved-version',(await p.getByTestId('bat-decision-version').innerText()).includes('V'+String(b.version).padStart(2,'0'))&&await p.locator('img.verified-image').count()===0&&await layout(p,lang));
     await capture(p,key+'-approved');await ctx.close();
    }
@@ -54,7 +54,7 @@ export async function runM5({broker,next,provision,latestOtp,otpCount,decisionRo
     check(key+'/refuse-focus',await focus(p,'main h1'));check(key+'/refuse-layout',await layout(p,lang)&&mutations.length===0&&await count()===0);
     await capture(p,key+'-confirm-refusal');
     await p.getByTestId('bat-confirm-refusal').click();await state(p,'refused');
-    check(key+'/refused-focus',await focus(p,'main h1'));check(key+'/refused-pg',(await decisionRow()).decision==='refused'&&(await decisionRow()).locale===lang&&await count()===1&&mutations.length===1&&otpCount()===n);
+    check(key+'/refused-focus',await focus(p,'main h1'));check(key+'/refused-pg',(await decisionRow()).decision==='refused'&&b.caseId===expectedCaseId&&(await decisionRow()).digest===b.expectedDigest&&(await decisionRow()).locale===lang&&await count()===1&&mutations.length===1&&otpCount()===n);
     check(key+'/refused-version',(await p.getByTestId('bat-decision-version').innerText()).includes('V'+String(b.version).padStart(2,'0'))&&await p.locator('img.verified-image').count()===0&&await layout(p,lang));
     await capture(p,key+'-refused');await ctx.close();
    }
