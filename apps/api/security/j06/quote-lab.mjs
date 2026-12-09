@@ -920,7 +920,7 @@ try{
    const {runM4B}=await import('./bat-react-m4b-lab.mjs');
    await runM4B({broker:mutationBroker,next,provision,latestOtp:()=>fakeMessages.at(-1),otpCount:()=>fakeMessages.length,decisionRow:row,count});
    const {runM5}=await import('./bat-react-m5-lab.mjs');
-   await runM5({broker:mutationBroker,next,provision,latestOtp:()=>fakeMessages.at(-1),otpCount:()=>fakeMessages.length,decisionRow:row,count});
+   await runM5({broker:mutationBroker,next,provision,latestOtp:()=>fakeMessages.at(-1),otpCount:()=>fakeMessages.length,decisionRow:row,count,expectedCaseId:activeBatCase});
    // J09-A1: separate DB reader roles; real J08 current head, no public route.
    const {createWorkshopQueueLabReader}=require(process.env.J06_PORT.replace(/j06\/quote-pg-lab\.js$/,'j09/workshop-queue-lab.js'));
    const connection=role=>async()=>{const c=await login(role);return {query:(sql,args)=>c.query(sql,args),close:()=>close(c)};};
@@ -951,7 +951,7 @@ try{
     assert.deepEqual(await a.read(),expected('approved'));assert.equal(await count(),1);
    });
    await jt('A04 replacement invalidates projected approval',async()=>{await next();assert.deepEqual(await a.read(),expected('awaiting'));assert.equal(await count(),0);});
-   await jt('A05 real refusal never releases fabrication',async()=>{const b=await next(),s=provision(b);await show(s);assert.deepEqual(await call(s,refuse),ok('refused'));assert.deepEqual(await a.read(),expected('refused'));});
+   await jt('A05 real refusal never releases fabrication',async()=>{const b=await next(),s=provision(b);await show(s);assert.deepEqual(await call(s,refuse),ok('refused'));assert.deepEqual(await a.read(),expected('refused'));const source=(await admin.query('select receipt_id::text,source_digest,source_bytes from j08_private.cases where case_id=$1',[activeBatCase])).rows;assert.equal(source.length,1);assert.equal(source[0].receipt_id,pickupReceipt);assert.equal(source[0].source_digest,archiveDigest);assert.deepEqual(source[0].source_bytes,archiveBytes);assert.equal((await row()).digest,digest);});
    await jt('A06 swapped reader connection denied',async()=>{assert.deepEqual(await createWorkshopQueueLabReader(connection('j09_reader_b'),'j09_reader_a').read(),{status:'unavailable'});});
    assert.equal(j09,6);console.log('J09_A1_RESULT '+JSON.stringify({passed:j09,total:6}));
 
@@ -989,7 +989,7 @@ try{
     assert.equal(a2,5);console.log('J09_A2_RESULT '+JSON.stringify({passed:a2,total:5}));
     sessions.assign('operator-a','a');sessions.assign('operator-b','b');
     const {runWorkshopV5}=await import('./workshop-react-v5-lab.mjs');
-    await runWorkshopV5({post,tokenA:sessions.issue('operator-a',300000),tokenB:sessions.issue('operator-b',300000),revoke:t=>sessions.revoke(t)});
+    await runWorkshopV5({post,expectedCaseId:activeBatCase,tokenA:sessions.issue('operator-a',300000),tokenB:sessions.issue('operator-b',300000),revoke:t=>sessions.revoke(t)});
 
    }finally{await queueBroker.close();}
 
