@@ -165,9 +165,7 @@
 .catlab .cat-sheet .adm-panelhead>div{min-width:0;overflow-wrap:anywhere}
 .catlab .cat-sheet-heading{display:grid;gap:8px;min-width:0}
 .catlab .cat-sheet-heading .catcontext{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0}
-.catlab .cat-sheet-lock{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--paper);font-weight:700;overflow-wrap:anywhere;margin:0}
-.catlab .cat-sheet-lock svg{flex:none;color:var(--orange)}
-.catlab .cat-sheet .cat-sheet-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;min-width:0}
+.catlab .cat-sheet .cat-sheet-tabs{order:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;min-width:0}
 .catlab .cat-sheet .cat-sheet-tabs button{min-height:48px;padding:8px 4px;white-space:normal;overflow-wrap:anywhere}
 .catlab .cat-sheet-sections{grid-template-columns:minmax(0,1fr);gap:10px}
 .catlab .cat-sheet-section{border:1px solid var(--line);border-radius:10px;min-width:0;background:white}
