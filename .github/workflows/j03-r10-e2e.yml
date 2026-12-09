@@ -1,7 +1,9 @@
 name: J03 R10 isolated browser E2E (no deploy)
 on:
   push:
-    branches: [quality/j03-r10-e2e-20261207]
+    branches: [main, quality/j03-r10-e2e-20261207]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
