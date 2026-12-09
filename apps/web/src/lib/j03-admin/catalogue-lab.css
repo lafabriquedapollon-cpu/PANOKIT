@@ -159,3 +159,25 @@
 @media(min-width:361px) and (max-width:760px){
  .catlab .adm-bottom button:focus-visible{outline-offset:-3px}
 }
+
+/* DEC-SIMPL-03 V1: presentation only; retain Q2 data and authority boundaries. */
+.catlab .cat-sheet-kicker{display:block;color:var(--muted);font-size:12px;font-weight:700;margin-block-end:5px}
+.catlab .cat-sheet .adm-panelhead>div{min-width:0;overflow-wrap:anywhere}
+.catlab .cat-sheet-heading{display:grid;gap:8px;min-width:0}
+.catlab .cat-sheet-heading .catcontext{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0}
+.catlab .cat-sheet .cat-sheet-tabs{order:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;min-width:0}
+.catlab .cat-sheet .cat-sheet-tabs button{min-height:48px;padding:8px 4px;white-space:normal;overflow-wrap:anywhere}
+.catlab .cat-sheet-sections{grid-template-columns:minmax(0,1fr);gap:10px}
+.catlab .cat-sheet-section{border:1px solid var(--line);border-radius:10px;min-width:0;background:white}
+.catlab .cat-sheet-section>button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:12px;text-align:start;font-size:14px;border:0;border-radius:9px;background:white}
+.catlab .cat-sheet-section>button span{min-width:0;overflow-wrap:anywhere}
+.catlab .cat-sheet-section>button svg{flex:none;transform:rotate(-90deg)}
+.catlab[dir=rtl] .cat-sheet-section>button svg{transform:rotate(90deg)}
+.catlab .cat-sheet-section>button[aria-expanded=true]{background:var(--warm);color:var(--orange)}
+.catlab .cat-sheet-section>button[aria-expanded=true] svg{transform:none}
+.catlab .cat-sheet-section>div[hidden]{display:none}
+.catlab .cat-sheet-section .cat-details{padding:12px}
+.catlab .draft-subgroups{display:grid;gap:10px;min-width:0}
+.catlab .draft-tech>summary{color:var(--orange)}
+@media(max-width:1050px){.catlab .cat-sheet .cat-sheet-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.catlab .cat-sheet .cat-sheet-tabs button{min-height:48px;font-size:12px}.catlab .cat-sheet-section .cat-details{padding:8px}.catlab .cat-sheet-section>button{min-height:48px}.catlab .draft-tech{padding:8px}}
