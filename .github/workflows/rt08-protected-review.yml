@@ -248,7 +248,7 @@ jobs:
           from unittest.mock import patch
           import rt08_collect as c
           import rt08_protected as p
-          REF='syntheticfixture00000'
+          REF='syntheticfixture0000'
           DIGEST=hashlib.sha256(REF.encode()).hexdigest()
           BASE=dict(c.EXPECTED)
           DATA={'project_ref':REF,'pat':'sbp_fc'+'x'*40,'publishable_key':'sb_publishable_'+'y'*40,'expected':BASE,'version':'v0.0.0','extra_search_path':['public','extensions']}
