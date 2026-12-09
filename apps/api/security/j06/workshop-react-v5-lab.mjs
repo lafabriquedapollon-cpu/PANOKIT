@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {chromium} from '/tmp/panokit-playwright/node_modules/playwright/index.mjs';
 // Browser bridge is test-only, forwards a fixed harness capability out of band.
 // No token is sent to Chromium and no live frontend route is installed.
-export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
+export async function runWorkshopV5({post,tokenA,tokenB,revoke,expectedCaseId}){
  const origin=process.env.J08_D2_REACT_ORIGIN,out=process.env.J08_D2_EVIDENCE;
  assert.equal(origin,'http://127.0.0.1:39178');assert(out);
  const browser=await chromium.launch({headless:true}),checks=[],captures=[],audit=[],r2=[],r2Captures=[],r3=[],r3Captures=[],r4=[],r4Captures=[],r5=[],r5Captures=[],r6=[],r6Captures=[];
@@ -42,7 +42,7 @@ export async function runWorkshopV5({post,tokenA,tokenB,revoke}){
     if(width===390)a4(k+'/queue visible in first viewport',await p.locator('#v5-queue').evaluate(e=>e.getBoundingClientRect().top<innerHeight-100));
     await capture(p,k);
     await p.locator('.v5-filter select').selectOption('approved');check(k+'/filter',await p.getByTestId('j09-case').count()===0);
-    await p.locator('.v5-filter select').selectOption('all');await p.getByTestId('j09-case').focus();await p.keyboard.press('Enter');check(k+'/keyboard',await p.getByTestId('j09-selected').isVisible());
+    await p.locator('.v5-filter select').selectOption('all');await p.getByTestId('j09-case').focus();await p.keyboard.press('Enter');check(k+'/keyboard',await p.getByTestId('j09-selected').isVisible()&&await p.getByTestId('j09-selected').innerText()===expectedCaseId);
     if(width<=390){await p.locator('.v5-menu').click();await p.locator('#v5-nav a[href="#v5-queue"]').focus();await p.keyboard.press('Escape');a4(k+'/menu escape',await p.locator('.v5-menu').evaluate(e=>document.activeElement===e&&e.getAttribute('aria-expanded')==='false'));}
     await p.locator('.v5-header button.v5-button').click();await p.waitForFunction(l=>document.documentElement.lang!==l,lang);a4(k+'/language switch',await p.locator('[data-testid=j09-v5]').getAttribute('lang')===(lang==='fr'?'ar':'fr'));
    }finally{await ctx.close();}
