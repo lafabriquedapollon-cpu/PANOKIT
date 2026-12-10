@@ -43,6 +43,34 @@ jobs:
       - name: Verify coverage
         run: |
           node -e "const a=require('./lab-proof/d2-r10-result.json'),b=require('./lab-proof/r10-a11y-final-result.json');if(a.checks.length!==32||a.errors.length||b.results.length!==4||b.errors.length||b.violations.length||b.results.some(x=>x.technical.incomplete.length||x.review.incomplete.length))process.exit(1)"
+      - name: AC01 synthetic browser qualification
+        run: |
+          set -euo pipefail
+          export AC01_EVIDENCE="$GITHUB_WORKSPACE/lab-proof/captures-ac01"
+          mkdir -p "$AC01_EVIDENCE"
+          pnpm --filter @panokit/api exec tsx ../../lab-proof/qualify-ac01-r1.mts | tee lab-proof/e2e-ac01.log
+      - name: Verify AC01 coverage
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const engine = process.env.E2E_BROWSER;
+          assert(['chromium', 'webkit'].includes(engine));
+          const dir = 'lab-proof/captures-ac01';
+          const report = JSON.parse(fs.readFileSync(path.join(dir, `ac01-${engine}-report.json`), 'utf8'));
+          const expected = ['fr', 'ar'].flatMap(lang => [390, 1440].map(width => `${lang}-${width}`));
+          assert(Array.isArray(report) && report.length === expected.length);
+          assert(report.every(row => row.engine === engine && row.status === 'PASS' && typeof row.width === 'number'));
+          assert.deepEqual(report.map(row => `${row.lang}-${row.width}`).sort(), expected.sort());
+          const names = expected.flatMap(key => ['summary', 'evidence', 'history'].map(stage => `${engine}-${key}-${stage}.png`));
+          assert.deepEqual(fs.readdirSync(dir).filter(name => name.endsWith('.png')).sort(), names.sort());
+          for (const name of names) {
+            const data = fs.readFileSync(path.join(dir, name));
+            assert(data.length > 8 && data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')), name);
+          }
+          NODE
       - name: Synthetic proof
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -55,4 +83,5 @@ jobs:
             lab-proof/e2e-*.log
             lab-proof/captures-d2-r10/
             lab-proof/captures-d2-r10-a11y-final/
+            lab-proof/captures-ac01/
           if-no-files-found: warn
