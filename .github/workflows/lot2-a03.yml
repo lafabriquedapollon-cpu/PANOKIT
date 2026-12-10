@@ -36,8 +36,8 @@ jobs:
         run: |
           set -euo pipefail
           pnpm --filter @panokit/web exec sh ../../lab-proof/lot2-a03/run-pure.sh | tee lab-proof/a03-pure.log
-          grep -Fx '# tests 138' lab-proof/a03-pure.log
-          grep -Fx '# pass 138' lab-proof/a03-pure.log
+          grep -Fx '# tests 162' lab-proof/a03-pure.log
+          grep -Fx '# pass 162' lab-proof/a03-pure.log
       - name: Install exact browser tools
         run: |
           npm install --prefix lab-proof --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.57.0 axe-core@4.14.0

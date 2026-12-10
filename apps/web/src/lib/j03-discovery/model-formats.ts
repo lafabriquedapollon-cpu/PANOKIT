@@ -11,7 +11,8 @@ export type Datum<T> = {state:'missing'} | {state:'not-applicable';reason:string
 export type CommonChoice = {source:'model'} | {source:'format';datum:Datum<string>};
 export type Compatibility = 'included'|'optional'|'unavailable'|'missing';
 export type OptionChoice = {source:'model'} | {source:'format';status:Compatibility};
-export type Option = {id:string;nameFr:string;nameAr:string};
+/** Legacy records without state remain active; explicit archived is terminal in the LAB session. */
+export type Option = {id:string;nameFr:string;nameAr:string;state?:'active'|'archived'};
 export type Sheet = {modelId:string;common:Record<CommonKey,Datum<string>>;options:{optionId:string;status:Compatibility}[]};
 export type Format = {id:string;modelId:string;nameFr:string;nameAr:string;order:number;state:'draft'|'archived';common:Record<CommonKey,CommonChoice>;specific:Record<FormatKey,Datum<number|string>>;options:{optionId:string;choice:OptionChoice}[]};
 export const refKinds = ['bomRef','studioConstraintRef','tariffRef','factoryCostRef'] as const;
@@ -35,7 +36,14 @@ function unique<T>(xs:T[],key:(x:T)=>string):T[]{if(new Set(xs.map(key)).size!==
 function status(x:unknown):Compatibility{if(x==='included'||x==='optional'||x==='unavailable'||x==='missing')return x;return fail('compatibility');}
 function commonChoice(v:unknown):CommonChoice{const source=tag(v,'source');if(source==='model'){record(v,['source']);return {source};}if(source==='format'){const r=record(v,['source','datum']);return {source,datum:datum(r.datum,x=>plain(x,500))};}return fail('explicit common source');}
 function optionChoice(v:unknown):OptionChoice{const source=tag(v,'source');if(source==='model'){record(v,['source']);return {source};}if(source==='format'){const r=record(v,['source','status']);return {source,status:status(r.status)};}return fail('explicit option source');}
-function parseOption(v:unknown):Option{const r=record(v,['id','nameFr','nameAr']);return {id:labId(r.id),nameFr:plain(r.nameFr),nameAr:plain(r.nameAr)};}
+function parseOption(v:unknown):Option{
+ const explicit=!!v&&typeof v==='object'&&Object.hasOwn(v,'state');
+ const r=record(v,explicit?['id','nameFr','nameAr','state']:['id','nameFr','nameAr']);
+ const base={id:labId(r.id),nameFr:plain(r.nameFr),nameAr:plain(r.nameAr)};
+ if(!explicit)return base;
+ if(r.state!=='active'&&r.state!=='archived')return fail('option state');
+ return {...base,state:r.state};
+}
 function parseSheet(v:unknown):Sheet{const r=record(v,['modelId','common','options']);return {modelId:id(r.modelId),common:mapKeys(r.common,commonKeys,x=>datum(x,y=>plain(y,500))),options:unique(list(r.options,x=>{const p=record(x,['optionId','status']);return {optionId:labId(p.optionId),status:status(p.status)};}),x=>x.optionId)};}
 function parseFormat(v:unknown):Format{const r=record(v,['id','modelId','nameFr','nameAr','order','state','common','specific','options']);if(r.state!=='draft'&&r.state!=='archived')return fail('format not a LAB draft/archive');return {id:labId(r.id),modelId:id(r.modelId),nameFr:plain(r.nameFr),nameAr:plain(r.nameAr),order:integer(r.order),state:r.state,common:mapKeys(r.common,commonKeys,commonChoice),specific:mapKeys(r.specific,formatKeys,(x,k)=>datum<number|string>(x,k.endsWith('Ref')?labId:integer)),options:unique(list(r.options,x=>{const p=record(x,['optionId','choice']);return {optionId:labId(p.optionId),choice:optionChoice(p.choice)};}),x=>x.optionId)};}
 function requireComplete(ids:string[],expected:Set<string>){if(ids.length!==expected.size||ids.some(x=>!expected.has(x)))return fail('missing or unknown option; declare missing explicitly');}
@@ -55,14 +63,15 @@ export function validateLabCatalogue(taxonomy:unknown,input:unknown):LabCatalogu
 export function resolveLabFormat(taxonomy:unknown,input:unknown,modelId:string,formatId:string){
  const data=validateLabCatalogue(taxonomy,input);const f=data.formats.find(x=>x.id===formatId&&x.modelId===modelId),s=data.sheets.find(x=>x.modelId===modelId);if(!f||!s)return fail('unknown model/format pair');
  const common=Object.fromEntries(commonKeys.map(k=>{const c=f.common[k];return [k,{source:c.source,datum:c.source==='model'?s.common[k]:c.datum}];}));
- const options=[...f.options].sort((a,b)=>a.optionId<b.optionId?-1:a.optionId>b.optionId?1:0).map(x=>{const d=s.options.find(y=>y.optionId===x.optionId);if(!d)return fail('unknown option');return {optionId:x.optionId,source:x.choice.source,status:x.choice.source==='model'?d.status:x.choice.status};});
+ const options=[...f.options].sort((a,b)=>a.optionId<b.optionId?-1:a.optionId>b.optionId?1:0).map(x=>{const d=s.options.find(y=>y.optionId===x.optionId),definition=data.options.find(y=>y.id===x.optionId);if(!d||!definition)return fail('unknown option');return {optionId:x.optionId,source:x.choice.source,status:x.choice.source==='model'?d.status:x.choice.status,...(definition.state==='archived'?{optionState:'archived' as const}:{})};});
  return {scope:'TEST_ONLY' as const,modelId,formatId,state:f.state,orderable:false as const,common,specific:f.specific,options};
 }
 /** Descriptive option selection only. Included options are fixed; missing/unavailable reject. No price or order. */
 export function describeLabSelection(taxonomy:unknown,input:unknown,modelId:string,formatId:string,selected:unknown){
  const resolved=resolveLabFormat(taxonomy,input,modelId,formatId);if(resolved.state!=='draft'||validateTaxonomy(taxonomy).models.find(x=>x.id===modelId)?.state==='archived')return fail('archived format/model');const ids=unique(list(selected,labId),x=>x);
- for(const x of ids){const o=resolved.options.find(y=>y.optionId===x);if(!o||o.status!=='optional')return fail('option not selectable');}
- return {scope:'TEST_ONLY' as const,modelId,formatId,orderable:false as const,optionIds:resolved.options.filter(x=>x.status==='included'||ids.includes(x.optionId)).map(x=>x.optionId)};
+ if(resolved.options.some(o=>o.optionState==='archived'&&o.status==='included'))return fail('archived included option blocks selection');
+ for(const x of ids){const o=resolved.options.find(y=>y.optionId===x);if(!o||o.optionState==='archived'||o.status!=='optional')return fail('option not selectable');}
+ return {scope:'TEST_ONLY' as const,modelId,formatId,orderable:false as const,optionIds:resolved.options.filter(x=>x.optionState!=='archived'&&(x.status==='included'||ids.includes(x.optionId))).map(x=>x.optionId)};
 }
 /** Stable order, explicit model pair. Archived data remains inspectable only by exact resolution. */
 export function listLabFormats(taxonomy:unknown,input:unknown,modelId:string){const t=validateTaxonomy(taxonomy);if(!t.models.some(x=>x.id===modelId))return fail('unknown model');return validateLabCatalogue(t,input).formats.filter(x=>x.modelId===modelId&&x.state==='draft').sort((a,b)=>a.order-b.order||(a.id<b.id?-1:a.id>b.id?1:0)).map(x=>({id:x.id,modelId:x.modelId,nameFr:x.nameFr,nameAr:x.nameAr,orderable:false as const}));}

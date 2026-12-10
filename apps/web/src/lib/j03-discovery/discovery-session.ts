@@ -16,7 +16,20 @@ export function saveTaxonomyRow(s:Session,collection:Collection,existingId:strin
  const source=next.taxonomy[collection] as readonly Base[];const taxonomy=validateTaxonomy({...next.taxonomy,[collection]:replace(source,x=>x.id===id,row as Base,existingId===null)});
  if(collection==='models')ensureSheet(next.catalogue,id);return openDiscovery({taxonomy,catalogue:next.catalogue});
 }
-export function saveOption(s:Session,existingId:string|null,option:Option):Session{const next=openDiscovery(s);if(existingId===null)newId(option.id);else if(option.id!==existingId)throw Error('stable id');next.catalogue.options=replace(next.catalogue.options,o=>o.id===option.id,option,existingId===null);if(existingId===null){for(const sh of next.catalogue.sheets)sh.options.push({optionId:option.id,status:'missing'});for(const f of next.catalogue.formats)f.options.push({optionId:option.id,choice:{source:'model'}});}return openDiscovery(next);}
+export function saveOption(s:Session,existingId:string|null,option:Option):Session{
+ const next=openDiscovery(s);
+ if(existingId===null){newId(option.id);if(option.state==='archived')throw Error('new option cannot be archived');}
+ else {
+  if(option.id!==existingId)throw Error('stable id');
+  const previous=next.catalogue.options.find(o=>o.id===existingId);
+  if(!previous)throw Error('unknown option');
+  if(previous.state==='archived'&&(option.state!=='archived'||option.nameFr!==previous.nameFr||option.nameAr!==previous.nameAr))throw Error('archived option is immutable');
+  if(option.state==='archived'&&(option.nameFr!==previous.nameFr||option.nameAr!==previous.nameAr))throw Error('archive preserves labels');
+ }
+ next.catalogue.options=replace(next.catalogue.options,o=>o.id===option.id,option,existingId===null);
+ if(existingId===null){for(const sh of next.catalogue.sheets)sh.options.push({optionId:option.id,status:'missing'});for(const f of next.catalogue.formats)f.options.push({optionId:option.id,choice:{source:'model'}});}
+ return openDiscovery(next);
+}
 export function saveCommon(s:Session,modelId:string,key:CommonKey,datum:Datum<string>):Session{const next=openDiscovery(s);if(!next.taxonomy.models.some(m=>m.id===modelId)||!commonKeys.includes(key))throw Error('unknown model or key');ensureSheet(next.catalogue,modelId).common[key]=datum;return openDiscovery(next);}
 export function saveCompatibility(s:Session,modelId:string,formatId:string|null,optionId:string,status:Compatibility|'inherit'):Session{const next=openDiscovery(s);if(!next.taxonomy.models.some(m=>m.id===modelId)||!next.catalogue.options.some(o=>o.id===optionId))throw Error('unknown model or option');const sh=ensureSheet(next.catalogue,modelId);if(formatId===null){if(status==='inherit')throw Error('model cannot inherit');const o=sh.options.find(o=>o.optionId===optionId);if(!o)throw Error('option');o.status=status;}else{const f=next.catalogue.formats.find(f=>f.id===formatId&&f.modelId===modelId);const o=f?.options.find(o=>o.optionId===optionId);if(!o)throw Error('unknown pair');o.choice=status==='inherit'?{source:'model'}:{source:'format',status};}return openDiscovery(next);}
 export function makeFormat(s:Session,modelId:string,id:string,nameFr:string,nameAr:string,order:number):Format{newId(id);return {id,modelId,nameFr,nameAr,order,state:'draft',common:map(commonKeys,()=>({source:'model'})),specific:map(formatKeys,missing),options:s.catalogue.options.map(o=>({optionId:o.id,choice:{source:'model'}}))};}
