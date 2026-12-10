@@ -1,0 +1,59 @@
+name: LOT2 A03 React19 isolated qualification (no deploy)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/src/lib/j03-discovery/**'
+      - 'apps/web/src/lib/j03-admin/catalogue-lab.tsx'
+      - 'lab-proof/lot2-a0*/**'
+      - 'lab-proof/lot2-a03-client.tsx'
+      - 'lab-proof/qualify-lot2-a03.mts'
+      - '.github/workflows/lot2-a03.yml'
+permissions:
+  contents: read
+jobs:
+  a03:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      E2E_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: "10.22.0"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24.13.1"
+      - run: pnpm install --frozen-lockfile
+      - name: Pure contracts and session regression
+        run: |
+          set -euo pipefail
+          pnpm --filter @panokit/web exec sh ../../lab-proof/lot2-a03/run-pure.sh | tee lab-proof/a03-pure.log
+          grep -Fx '# tests 162' lab-proof/a03-pure.log
+          grep -Fx '# pass 162' lab-proof/a03-pure.log
+      - name: Install exact browser tools
+        run: |
+          npm install --prefix lab-proof --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.57.0 axe-core@4.14.0
+          lab-proof/node_modules/.bin/playwright install --with-deps "$E2E_BROWSER"
+      - name: React19 actual catalogue host
+        run: |
+          set -euo pipefail
+          export A03_EVIDENCE="$GITHUB_WORKSPACE/lab-proof/captures-a03"
+          pnpm --filter @panokit/api exec tsx ../../lab-proof/qualify-lot2-a03.mts | tee lab-proof/a03-e2e.log
+      - name: Synthetic proof
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lot2-a03-${{ matrix.browser }}-evidence
+          retention-days: 7
+          path: |
+            lab-proof/a03-*.log
+            lab-proof/captures-a03/
+          if-no-files-found: warn
