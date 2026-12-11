@@ -1,7 +1,7 @@
 name: J05 R2 V4 Studio FUE (no deploy)
 on:
   push:
-    branches: [feature/j05-r2-p0-20261127, main, quality/main-ci-20261127]
+    branches: [feature/j05-r2-p0-20261127, main, quality/main-ci-20261127, feature/studio-ma-premium-20261211]
   pull_request:
     branches: [main]
 permissions:
@@ -118,6 +118,49 @@ jobs:
           await proof.goto(origin+'/studio?lang=ar',{waitUntil:'domcontentloaded'});
           check('direct-ar/SSR',(await proof.locator('main.studio-page').getAttribute('lang'))==='ar');
           await proof.close();
+          // Sector presets: real Studio, independent expected values, no new routes or fixtures.
+          const presets=[['boutique','#202124','Boutique','متجر',1],['restaurant','#63402E','Restaurant / Café','مطعم / مقهى',2],['clinic','#F1EDE5','Cabinet dentaire','عيادة طب الأسنان',3],['pharmacy','#10523F','Pharmacie','صيدلية',4]];
+          for(const lang of ['fr','ar'])for(const width of [320,390,1440]){
+            const key='premium/'+lang+'/'+width, mobile=width<500;
+            const p=await browser.newPage({viewport:{width,height:900},hasTouch:mobile,isMobile:mobile});
+            const errors=[],external=[];p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(!r.url().startsWith(origin)&&!r.url().startsWith('data:'))external.push(r.url())});
+            try{
+              const response=await p.goto(origin+'/studio?lang='+lang,{waitUntil:'networkidle'});
+              const name=p.locator('#studio-name'),sign=p.locator('.studio-main-sign-scroll svg'),views=p.locator('.studio-views button');
+              const demo=lang==='fr'?'AL NOUR':'النور';
+              check(key+'/http',response?.ok());check(key+'/locale',(await p.locator('main.studio-page').getAttribute('dir'))===(lang==='ar'?'rtl':'ltr'));
+              check(key+'/4-presets',await p.locator('[data-premium-preset]').count()===4);
+              await name.fill(demo);await views.nth(0).click();
+              for(const [id,color,fr,ar,layout] of presets){
+                const button=p.locator('[data-premium-preset="'+id+'"]'),k=key+'/'+id;
+                if(mobile)await button.tap();else await button.click();
+                check(k+'/selected',await button.getAttribute('aria-pressed')==='true');
+                check(k+'/name',await name.inputValue()===demo);
+                check(k+'/svg-name',await sign.locator('[data-studio-name="line"]').first().textContent()===demo);
+                check(k+'/activity',await p.locator('#studio-activity').inputValue()===(lang==='fr'?fr:ar));
+                check(k+'/layout',await p.locator('.studio-template').nth(layout-1).getAttribute('aria-pressed')==='true');
+                check(k+'/board',await p.locator('#studio-color-board').inputValue()===color.toLowerCase());
+                check(k+'/flat-color',await sign.locator('rect').nth(1).getAttribute('fill')===color);
+                check(k+'/reflow',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+                check(k+'/name-bounds',within(await bounds(sign)));
+                if(width===1440)await p.screenshot({path:join(out,'premium-'+lang+'-'+id+'.png'),fullPage:true,animations:'disabled'});
+                for(const mode of [1,2]){await views.nth(mode).click();check(k+'/master-'+mode,await sign.locator('[data-studio-master]').count()===1);check(k+'/color-'+mode,await sign.locator('[data-studio-board]').getAttribute('fill')===color);}
+                await views.nth(0).click();
+              }
+              await p.locator('#studio-info-panel summary').click();
+              await p.locator('#studio-activity').fill('Activite personnalisee');
+              await p.locator('[data-premium-preset="boutique"]').click();
+              check(key+'/manual-activity',await p.locator('#studio-activity').inputValue()==='Activite personnalisee');
+              await p.locator('#studio-colors-panel summary').click();
+              await p.locator('#studio-color-board').fill('#123456');
+              check(key+'/custom-color',await sign.locator('rect').nth(1).getAttribute('fill')==='#123456');
+              await p.locator('.studio-color-reset').click();
+              check(key+'/reset',await p.locator('#studio-color-board').inputValue()==='#202124');
+              check(key+'/gate',await p.locator('.studio-gate button').isDisabled());
+              check(key+'/page-errors',errors.length===0,errors);check(key+'/external-requests',external.length===0,external);
+              await p.screenshot({path:join(out,'premium-'+lang+'-'+width+'.png'),fullPage:true,animations:'disabled'});
+            }catch(e){report.errors.push({key,message:String(e)})}finally{await p.close()}
+          }
           for(const lang of ['fr','ar'])for(const width of [390,1440]){
           const key=lang+'-'+width,height=width===390?844:1000,ar=lang==='ar';
           const c=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,hasTouch:width===390,isMobile:width===390,recordVideo:{dir:join(out,'raw'),size:{width,height}}});
@@ -207,9 +250,10 @@ jobs:
             done
           done
           rm -rf "$J05_EVIDENCE/raw"
-          (cd "$J05_EVIDENCE"; sha256sum *.jpeg *.mp4 *.json server.log > SHA256SUMS)
+          (cd "$J05_EVIDENCE"; sha256sum *.jpeg *.png *.mp4 *.json server.log > SHA256SUMS)
           test "$result" = 0
           test "$(find "$J05_EVIDENCE" -maxdepth 1 -name '*.jpeg' | wc -l)" = 32
+          test "$(find "$J05_EVIDENCE" -maxdepth 1 -name 'premium-*.png' | wc -l)" = 14
       - name: Upload Studio evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
