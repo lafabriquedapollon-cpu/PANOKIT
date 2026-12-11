@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# CI-GUARD-01: exact, owner-approved R3.4 tree entries; no directory exemptions.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+baseline="${1:?historical checkpoint required}"
+target="${2:-HEAD}"
+case "$baseline" in
+  c2b58d600cc03eeea46d1b93cb25d0422218be9d|ce310288c57ab2201db6fb9992cc7ba019d0bc37) ;;
+  *) echo "Unknown historical checkpoint" >&2; exit 2 ;;
+esac
+paths=(
+  apps/web/src/app/studio/studio-client.tsx
+  apps/web/src/app/studio/studio-dental-models.ts
+  apps/web/src/app/studio/studio-dental.css
+  apps/web/src/app/studio/studio-dental.tsx
+)
+blobs=(
+  deabc9c01c2f0d7f90e34401060de2ae9615d72b
+  d054942746800811601c3af26c907daec6452958
+  a257b9d74c6cf331ac114423da23225e1dbb47e9
+  4e66c74f5ab1e22735bb6dc98db959ec16b8f662
+)
+protected=(apps/api/src/app.module.ts apps/api/src/main.ts apps/web/src/app vercel.json apps/api/vercel.json apps/web/vercel.json)
+verify() {
+  local candidate="$1" i actual expected path rc
+  local -a exclusions=()
+  # Compare the entire original protected scope, except four exact literal paths.
+  for path in "${paths[@]}"; do exclusions+=(":(exclude,literal)$path"); done
+  if git diff --quiet --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$baseline" "$candidate" -- "${protected[@]}" "${exclusions[@]}"; then :; else
+    rc=$?; echo "Historical protected scope differs (status $rc)" >&2; return "$rc"
+  fi
+  # Each excluded path must match the exact regular-file mode, object type and blob.
+  for i in "${!paths[@]}"; do
+    actual="$(git ls-tree "$candidate" -- "${paths[i]}")" || return 2
+    expected="$(printf '100644 blob %s\t%s' "${blobs[i]}" "${paths[i]}")"
+    if [[ "$actual" != "$expected" ]]; then echo "Unapproved tree entry: ${paths[i]}" >&2; return 1; fi
+  done
+  return 0
+}
+verify "$target"
+echo "CI-GUARD-01 PASS: $baseline -> $target"
+if [[ "${3:-}" == "--self-test" ]]; then
+  # Build synthetic tree variants in an isolated temporary index, never the real index/worktree.
+  temp="$(mktemp -d)"
+  trap 'rm -rf -- "$temp"' EXIT
+  export GIT_INDEX_FILE="$temp/index"
+  reset_index() { git read-tree "$target"; }
+  reject() {
+    local label="$1" candidate rc
+    candidate="$(git write-tree)"
+    if verify "$candidate"; then echo "NEGATIVE FAILED: $label accepted" >&2; exit 1; else
+      rc=$?; [[ "$rc" == 1 ]] || { echo "Unexpected guard error: $rc" >&2; exit 1; }
+    fi
+    echo "NEGATIVE PASS: $label rejected"
+  }
+  for i in "${!paths[@]}"; do
+    reset_index; git update-index --add --cacheinfo "100644,${blobs[(i+1)%4]},${paths[i]}"; reject "changed blob ${paths[i]}"
+    reset_index; git update-index --force-remove -- "${paths[i]}"; reject "deleted ${paths[i]}"
+    reset_index; git update-index --add --cacheinfo "100755,${blobs[i]},${paths[i]}"; reject "changed mode ${paths[i]}"
+  done
+  reset_index; git update-index --add --cacheinfo "120000,${blobs[0]},${paths[0]}"; reject "symlink substitution"
+  for path in apps/web/src/app/studio/ci-guard-unapproved.ts apps/web/src/app/ci-guard-unapproved.ts apps/api/src/app.module.ts apps/api/src/main.ts vercel.json apps/api/vercel.json apps/web/vercel.json; do
+    reset_index; git update-index --add --cacheinfo "100644,${blobs[0]},$path"; reject "unapproved path $path"
+  done
+  echo "CI-GUARD-01 NEGATIVE 20/20 PASS"
+elif [[ -n "${3:-}" ]]; then echo "Unknown option" >&2; exit 2; fi
