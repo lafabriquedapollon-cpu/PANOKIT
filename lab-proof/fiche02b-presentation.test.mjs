@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {appendLocalPdfSelection as append,localPdfRows as rows} from '../apps/web/src/components/j03/pdf-version-presentation.ts';
+test('empty list',()=>assert.deepEqual(rows([], 'fr'),[]));
+test('first local selection',()=>assert.deepEqual(append([], 'synthetic.pdf'),[{ordinal:1,filename:'synthetic.pdf'}]));
+test('replacement preserves previous array and entry',()=>{const first=Object.freeze([Object.freeze({ordinal:1,filename:'synthetic-v1.pdf'})]);const second=append(first,'synthetic-v2.pdf');assert.equal(first.length,1);assert.equal(second[0],first[0]);assert.deepEqual(second[1],{ordinal:2,filename:'synthetic-v2.pdf'});});
+test('same filename may be a different selection',()=>assert.equal(append(append([], 'synthetic.pdf'),'synthetic.pdf').length,2));
+test('invalid extension leaves history unchanged',()=>{const a=append([], 'synthetic.pdf');assert.equal(append(a,'synthetic.exe'),a);});
+test('empty filename leaves history unchanged',()=>{const a=append([], 'synthetic.pdf');assert.equal(append(a,''),a);});
+test('case insensitive extension',()=>assert.equal(append([], 'synthetic.PDF').length,1));
+test('FR rows are explicitly local',()=>assert.equal(rows(append([], 'synthetic.pdf'),'fr')[0].label,'Sélection locale 1'));
+test('AR rows are explicitly local',()=>assert.equal(rows(append([], 'synthetic.pdf'),'ar')[0].label,'اختيار محلي 1'));
+test('presentation exposes no URL or publication state',()=>assert.deepEqual(Object.keys(rows(append([], 'synthetic.pdf'),'fr')[0]).sort(),['filename','label','ordinal']));
+test('new empty presentation contains no selections',()=>assert.equal(rows([], 'ar').length,0));
+test('RTL filename remains plain text metadata',()=>assert.equal(rows(append([], 'وثيقة-اختبار.pdf'),'ar')[0].filename,'وثيقة-اختبار.pdf'));
