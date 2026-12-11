@@ -46,13 +46,20 @@ jobs:
           set -euo pipefail
           export DENT_EVIDENCE="$RUNNER_TEMP/dent-01-evidence"
           mkdir -p "$DENT_EVIDENCE"
-          pnpm --filter @panokit/web start --hostname 127.0.0.1 --port 3000 > "$DENT_EVIDENCE/server.log" 2>&1 &
+          server_log="$RUNNER_TEMP/dent-01-server.raw.log"
+          pnpm --filter @panokit/web start --hostname 127.0.0.1 --port 3000 > "$server_log" 2>&1 &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
+          trap 'kill "$server" 2>/dev/null || true; cp "$server_log" "$DENT_EVIDENCE/server.log"' EXIT
           for i in $(seq 1 60); do curl --fail --silent http://127.0.0.1:3000/studio >/dev/null && break; sleep 1; done
           curl --fail --silent http://127.0.0.1:3000/studio >/dev/null
-          node scripts/dent-01-fue.mjs
+          status=0
+          node scripts/dent-01-fue.mjs || status=$?
+          kill "$server" 2>/dev/null || true
+          wait "$server" 2>/dev/null || true
+          trap - EXIT
+          cp "$server_log" "$DENT_EVIDENCE/server.log"
           (cd "$DENT_EVIDENCE"; sha256sum *.png report.json server.log > SHA256SUMS)
+          exit "$status"
       - name: Upload real Studio evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

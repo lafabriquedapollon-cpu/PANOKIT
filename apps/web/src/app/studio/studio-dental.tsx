@@ -1,133 +1,245 @@
 import { useId } from "react";
 import type { StudioLanguage, View } from "./studio-renderer";
-
-// Optical previews only. Dimensions below are normalized drawing units, not a factory specification.
 import { dentalDisplayNames, type DentalModel, type DentalIdentity } from "./studio-dental-models";
-const AR = /[\u0600-\u06ff]/u;
-const sizeFor = (s: string, max: number, width: number) => Math.min(max, width / Math.max(1, Array.from(s).length) / 1.05);
+
+// Optical preview only: these are drawing coordinates, never manufacturing dimensions.
 const W = 1000, H = 250;
-const tooth = "M 8 38 C -3 9 15 -4 35 4 Q 50 12 65 4 C 85 -4 103 9 92 38 C 86 52 84 77 75 94 Q 67 106 61 85 L 55 62 Q 50 48 45 62 L 39 85 Q 33 106 25 94 C 16 77 14 52 8 38 Z";
+const AR = /[\u0600-\u06ff]/u;
+const TOOTH = "M13 41 C1 13 20 2 36 10 Q50 17 64 10 C80 2 99 13 87 41 C82 54 79 72 72 85 Q65 94 59 76 L54 61 Q50 49 46 61 L41 76 Q35 94 28 85 C21 72 18 54 13 41 Z";
+const CROWN = "M12 47 C-1 15 20 2 37 11 Q50 19 63 11 C80 2 101 15 88 47 L79 65 Q71 74 67 60 M12 47 L21 65 Q29 74 33 60";
+const IMPLANT = "M32 67 Q50 76 68 67 L64 87 59 99 55 107 50 110 45 107 41 99 36 87 Z";
+const SWASH = "M8 75 C8 54 42 57 66 42 Q96 24 91 15 Q110 35 87 53 C60 74 21 64 12 91 Q6 84 8 75Z";
+const FR_TITLE = "CHIRURGIEN-DENTISTE", AR_TITLE = "طبيب الأسنان";
+const isArabic = (s: string) => AR.test(s);
+// A deliberately conservative deterministic width estimate; no text truncation or arbitrary scaling.
+const fit = (s: string, max: number, width: number) => {
+  const units = isArabic(s) ? Array.from(s).length * .9 : Array.from(s).reduce((n,c)=>n+(/[MW@]/u.test(c)?1.08:/[Iil1 .-]/u.test(c)?.46:.76),0);
+  return Math.min(max, width / Math.max(1,units));
+};
 
 export function DentalSign({ model, data, view, lang, thumb = false }: { model: DentalModel; data: DentalIdentity; view: View; lang: StudioLanguage; thumb?: boolean }) {
-  // React useId keeps SVG gradients/filters isolated across the live preview and all gallery cards.
   const prefix = "dent-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const id = (s: string) => prefix + "-" + s;
   const url = (s: string) => `url(#${id(s)})`;
   const flat = view === "plat" || thumb, night = view === "nuit" && !thumb;
   const marble = model === "DENT-D01-v1", royal = model === "DENT-D02-v1", black = model === "DENT-D03-v1";
-  const board = marble ? "#e6dfd2" : royal ? "#17266a" : black ? "#141416" : "#174a80";
-  const metal = marble || black;
-  const main = metal ? (night ? "#ffe6a0" : marble ? "#a87519" : "#e5bc5b") : "#f9fcff";
-  const secondary = metal ? (marble ? "#7b581a" : "#f3d68a") : "#ffffff";
-  const display=dentalDisplayNames(data,lang), long=display.kind==="adapt";
-  const frName=display.fr, arName=display.ar;
-  const both = !!frName && !!arName, showMark = !!data.logo || data.symbol;
-  const titleFr = "CHIRURGIEN-DENTISTE", titleAr = "طبيب الأسنان";
-  const nameKind = display.kind;
+  const medical = !marble && !royal && !black, warm = marble || black;
+  const display = dentalDisplayNames(data,lang), fr = display.fr, ar = display.ar, both = !!fr && !!ar;
+  const showMark = !!data.logo || data.symbol;
+  const gold = url("gold"), white = url("letter-white"), lime = url("lime");
   const latinFont = marble ? "Georgia, 'Times New Roman', serif" : "Arial, sans-serif";
-  function lettering(value: string, x: number, y: number, max: number, width: number, kind: "name" | "title", color = main) {
+  const panelFill = marble ? url("marble") : royal ? url("royal") : black ? url("black") : url("medical");
+  const edge = warm ? "#d59b40" : "#93daff";
+  const glow = warm ? "#ffba43" : "#a1e7ff";
+
+  // Text is always live, editable, and measured in the same face coordinates as the layout.
+  // Shadows/glows are decorative duplicates only; semantic/test markers belong to the foreground.
+  function lettering(value: string, x: number, y: number, max: number, width: number, kind: "name" | "title", color: string, opts: { lines?: string[]; leading?: number; dark?: boolean; italic?: boolean } = {}) {
     if (!value) return null;
-    const rtl = AR.test(value), size = kind==="title"&&!rtl?Math.min(max,width/Math.max(1,Array.from(value).length)/.79):sizeFor(value,max,width);
-    const common = { x, y, textAnchor: "middle" as const, direction: rtl ? "rtl" as const : "ltr" as const, unicodeBidi: "plaintext" as const, fontSize: size, fontFamily: rtl ? "Arial, 'Noto Sans Arabic', sans-serif" : latinFont, fontWeight: 700, fontStyle: black && !rtl ? "italic" as const : "normal" as const };
-    const depth = kind === "name" || royal ? (royal ? 5 : 3) : 2;
+    const rtl = isArabic(value), lines = opts.lines ?? [value], longest = lines.reduce((a,b)=>a.length>=b.length?a:b,"");
+    const size = fit(longest,max,width), leading = opts.leading ?? size*1.12;
+    const common = {x,y,textAnchor:"middle" as const,direction:rtl?"rtl" as const:"ltr" as const,unicodeBidi:"plaintext" as const,fontSize:size,fontFamily:rtl?"Arial, 'Noto Sans Arabic', sans-serif":latinFont,fontWeight:700,fontStyle:opts.italic&&!rtl?"italic" as const:"normal" as const};
+    const words = lines.length===1 ? value : lines.map((line,i)=><tspan key={i} x={x} y={y+i*leading}>{line}</tspan>);
+    const depth=opts.dark?2:royal||medical?6:4;
+    const shade=opts.dark?"#81ab08":marble?"#694318":black?"#603917":"#263f68";
     return <g>
-      {/* Offsets are separate from the editable foreground. No duplicated accessible name. */}
-      <g aria-hidden="true" opacity={night ? .65 : .8}>
-        {night && <text {...common} fill={color} filter={url("glow")} stroke={color} strokeWidth="2.6">{value}</text>}
-        {Array.from({ length: depth }, (_, k) => <text key={k} {...common} transform={`translate(${(depth-k)*.8} ${(depth-k)*.8})`} fill={marble ? "#6b511e" : royal ? "#8293b3" : "#101b30"}>{value}</text>)}
+      <g aria-hidden="true">
+        {!opts.dark&&night&&<text {...common} fill={warm?"#ffd27b":"#d9f7ff"} stroke={warm?"#ffc05f":"#98e6ff"} strokeWidth="2.7" filter={url("glow")} opacity=".8">{words}</text>}
+        {!flat&&!opts.dark&&<text {...common} transform="translate(3 5)" fill="#11151c" filter={url("shadow")} opacity=".68">{words}</text>}
+        {Array.from({length:depth},(_,i)=><text key={i} {...common} transform={`translate(${(depth-i)*.65} ${(depth-i)*.85})`} fill={shade} opacity={opts.dark?.35:1}>{words}</text>)}
       </g>
-      <text {...common} data-studio-name={kind === "name" ? nameKind : undefined} data-studio-secondary={kind === "title" ? "title" : undefined} fill={metal && kind === "name" && !night ? url("gold") : color}>{value}</text>
+      <text {...common} data-studio-name={kind==="name"?display.kind:undefined} data-studio-secondary={kind==="title"?"title":undefined} fill={color}>{words}</text>
     </g>;
   }
-  function mark(cx: number, cy: number, scale: number) {
-    if (!showMark) return null;
-    return <g transform={`translate(${cx-50*scale} ${cy-50*scale}) scale(${scale})`} data-dental-symbol="true">
-      {data.logo ? <image data-studio-logo="true" href={data.logo} x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid meet"/> : <>
-        {night && <path d={tooth} fill={metal ? "#ffcf60" : "#d9f5ff"} filter={url("glow")} opacity=".75"/>}
-        <path d={tooth} fill={metal ? url("gold") : "#ffffff"} stroke={metal ? "#d5a347" : royal ? "#9dbde1" : "#cee86b"} strokeWidth="3"/>
-        <path d="M26 29 Q49 14 74 29 M35 44 Q50 36 65 44" fill="none" stroke={metal ? "#8c5b1b" : board} strokeWidth="3.5" strokeLinecap="round"/>
-        {marble && <path d="M42 58 H58 M44 65 H56 M46 72 H54" stroke="#866226" strokeWidth="2.5" strokeLinecap="round"/>}
+  function line(x1:number,x2:number,y:number,color:string=gold){return <g aria-hidden="true">
+    {night&&<path d={`M${x1} ${y}H${x2}`} stroke={warm?"#ffb84a":"#9ee7ff"} strokeWidth="6" filter={url("glow")}/>}
+    <path d={`M${x1} ${y}H${x2}`} stroke={color} strokeWidth="2.5" strokeLinecap="round"/>
+  </g>;}
+  function mark(cx:number,cy:number,scale:number){
+    if(!showMark)return null;
+    return <g transform={`translate(${cx-50*scale} ${cy-55*scale}) scale(${scale})`} data-dental-symbol="true">
+      {data.logo?<image data-studio-logo="true" href={data.logo} x="0" y="5" width="100" height="100" preserveAspectRatio="xMidYMid meet"/>:<>
+        {marble?<>
+          {night&&<g filter={url("glow")} stroke="#ffb840" strokeWidth="10" fill="#ffc868"><path d={CROWN} fill="none"/><path d={IMPLANT}/></g>}
+          <path d={CROWN} fill="none" stroke="#59370f" strokeWidth="10" transform="translate(2 3)"/>
+          <path d={CROWN} fill="none" stroke={gold} strokeWidth="8" strokeLinecap="round"/>
+          <path d={IMPLANT} fill={gold} stroke="#6e4817" strokeWidth="1.2"/>
+          {[72,78,84,90,96,102].map((y,i)=><path key={y} d={`M${30+i*2} ${y} Q50 ${y+8} ${70-i*2} ${y}`} fill="none" stroke={gold} strokeWidth="4.2" strokeLinecap="round"/>)}
+        </>:black?<>
+          {night&&<g filter={url("glow")} fill="none" stroke="#ffba3e" strokeWidth="9"><path d={TOOTH}/><path d={SWASH}/></g>}
+          <path d={TOOTH} fill="none" stroke="#6b410a" strokeWidth="9" transform="translate(2 3)"/>
+          <path d={TOOTH} fill="none" stroke={gold} strokeWidth="7.5"/>
+          <path d={SWASH} fill={gold} stroke="#eab34b" strokeWidth=".8"/>
+        </>:<>
+          {night&&<path d={TOOTH} fill="none" stroke="#a6e9ff" strokeWidth="10" filter={url("glow")}/>}
+          <path d={TOOTH} fill="none" stroke="#557bba" strokeWidth="11" transform="translate(2 3)"/>
+          <path d={TOOTH} fill="none" stroke={white} strokeWidth="8"/>
+          <path d={SWASH} fill={medical?lime:url("cyan")} stroke={medical?"#dfff8a":"#9cecff"} strokeWidth=".6"/>
+        </>}
       </>}
     </g>;
   }
-  const rightMark = !black && showMark;
-  const center = rightMark ? (marble || royal ? 412 : 590) : 500;
-  const width = rightMark ? 710 : 880;
-  const oneName = frName || arName;
-  const oneTitle = arName ? titleAr : titleFr;
-  const content = <g data-studio-content="true" data-width={W} data-height={H} clipPath={url("face")}>
-    {marble && <>
-      <rect width={W} height={H} fill={url("marble")}/>
-      <g fill="none" strokeLinecap="round" aria-hidden="true">
-        <path d="M-15 18 C155 65 130 91 285 103 S495 71 615 128 S805 202 1020 212 M36 -5 C150 28 194 94 210 158 S286 210 377 260 M485 -5 C557 40 606 48 707 36 S857 72 1008 56" stroke="#9f9787" opacity=".28" strokeWidth="3"/>
-        <path d="M-12 23 C155 68 130 96 285 108 S495 76 615 133 S805 207 1020 217 M39 -4 C153 30 198 97 215 161 S292 216 382 264" stroke="#ffffff" opacity=".68" strokeWidth="2"/>
-        <path d="M180 -8 Q258 43 327 38 T471 71 M650 250 Q678 190 772 166 T1008 143 M14 210 Q91 160 156 178 T298 231" stroke="#b6a68d" opacity=".28" strokeWidth="1.5"/>
+
+  // Each approved concept owns its composition. The shared renderer is not a shared sign template.
+  function marbleComposition(){
+    const end=showMark?760:958, mid=(34+end)/2;
+    return <g data-dental-layout="marble-editorial">
+      <rect width={W} height={H} fill={panelFill}/>
+      <g aria-hidden="true" opacity=".88" fill="none" strokeLinecap="round">
+        <path d="M-25 210 C92 167 120 78 228 68 S388 141 508 63 S676 33 804-15 M108 268 C155 195 235 214 313 154 S421 77 456-12 M552 262 C624 169 684 180 775 104 S894 48 1007 13 M774 262 C831 195 933 205 1015 147" stroke="#a88665" strokeWidth="2.2"/>
+        <path d="M-25 216 C92 173 120 84 228 74 S388 147 508 69 S676 39 804-9 M113 268 C160 200 240 219 318 159 S426 82 461-7 M557 262 C629 174 689 185 780 109 S899 53 1012 18" stroke="#c9b7a3" strokeWidth=".8"/>
+        {Array.from({length:10},(_,i)=><path key={i} d={`M${i*107-80} -10 Q${i*107-36} 32 ${i*107+14} 45 T${i*107+84} 110 T${i*107+136} 175`} stroke={i%2?"#b9a38d":"#ece2d8"} strokeWidth={i%3?.9:2.8} opacity=".45"/>)}
       </g>
-    </>}
-    {royal && <>
-      <rect width={W} height={H} fill={url("royal")}/>
-      <g opacity=".24" aria-hidden="true">{Array.from({length: 12}, (_,i)=><path key={i} d={`M${i*94-50} 0 h22 l-50 250 h-22 Z`} fill={url("shine")}/>)}</g>
-      <path d="M0 3H1000 M0 247H1000" stroke="#b9c7eb" strokeOpacity=".36" strokeWidth="2"/>
-    </>}
-    {black && <rect width={W} height={H} fill={url("black")}/>}
-    {!marble&&!royal&&!black&&<>
-      <rect width={W} height={H} fill={url("medical")}/>
-      <path d="M0 226 H1000 V250 H0 Z" fill="#b9d94d"/>
-      <path d="M0 220 H1000" stroke="#e3ecaa" strokeWidth="2"/>
-      {showMark&&<path d="M176 35V202" stroke="#b9d94d" strokeWidth="2.5"/>}
-    </>}
-    {black && both ? <>
-      {lettering(titleFr,showMark?230:250,87,36,showMark?378:420,"title",secondary)}
-      {lettering(frName,showMark?230:250,153,46,showMark?378:420,"name")}
-      {lettering(titleAr,showMark?770:750,87,39,showMark?378:420,"title",secondary)}
-      {lettering(arName,showMark?770:750,153,48,showMark?378:420,"name")}
-      {mark(500,125,1.32)}
-    </> : black ? <>
-      {lettering(oneTitle,showMark?415:500,93,51,showMark?700:880,"title",secondary)}
-      {lettering(oneName,showMark?415:500,166,65,showMark?700:880,"name")}
-      {mark(850,125,1.42)}
-    </> : both ? <>
-      {/* Separate bilingual baselines using the measured FR/AR font extents from real Chromium. */}
-      {lettering(frName,center,61,46,width,"name")}
-      {lettering(titleFr,center,105,24,width,"title",secondary)}
-      {lettering(arName,center,156,43,width,"name")}
-      {lettering(titleAr,center,202,23,width,"title",secondary)}
-      {mark(marble||royal?865:94,125,1.28)}
-    </> : <>
-      {lettering(oneTitle,center,89,marble?57:royal?60:49,width,"title",secondary)}
-      {lettering(oneName,center,170,marble?68:royal?75:66,width,"name")}
-      {mark(marble||royal?865:94,125,1.35)}
-    </>}
-    {long && <rect x="4" y="4" width="992" height="242" rx="3" fill="none" stroke="#f49b48" strokeWidth="3" strokeDasharray="10 6"/>}
-  </g>;
-  const description = `${lang === "ar" ? "معاينة توضيحية غير معتمدة" : "Aperçu indicatif, non BAT"} — ${model}`;
-  return <svg className="studio-sign studio-dental-sign" data-dental-model={model} data-dental-view={thumb ? "plat" : view} role="img" aria-label={description} viewBox={thumb ? "0 0 1000 250" : "0 0 1200 620"}>
+      <rect width={W} height={H} fill={url("marble-light")} opacity=".65"/>
+      <rect x="2" y="2" width="996" height="246" rx="1" stroke={gold} fill="none" strokeWidth="2.4"/>
+      {both?<>
+        {lettering(FR_TITLE,mid,72,53,end-45,"title",gold)}
+        {line(40,end-8,90)}
+        {lettering(fr,(34+end*.55)/2,183,67,end*.51-30,"name",gold)}
+        <path d={`M${end*.55} 112V224`} stroke={gold} strokeWidth="2"/>
+        {lettering(AR_TITLE,end*.78,150,35,end*.39-12,"title","#754819")}
+        {lettering(ar,end*.78,207,39,end*.39-12,"name",gold)}
+      </>:<>
+        {lettering(fr?FR_TITLE:AR_TITLE,mid,86,fr?54:49,end-45,"title",gold)}
+        {line(42,end-10,112)}
+        {lettering(fr||ar,mid,197,78,end-45,"name",gold)}
+      </>}
+      {mark(875,125,1.73)}
+    </g>;
+  }
+  function royalComposition(){
+    const end=showMark?811:970, mid=(34+end)/2;
+    return <g data-dental-layout="royal-monumental">
+      <rect width={W} height={H} fill={panelFill}/>
+      <path d="M0 0H1000V41 Q697 75 0 53Z" fill={url("royal-reflection")} opacity=".65"/>
+      <path d="M68 0H240L122 250H0Z M530 0H610L495 250H418Z" fill="#78a0eb" opacity=".045"/>
+      <rect x="2" y="2" width="996" height="246" fill="none" stroke="#669af0" strokeOpacity=".65" strokeWidth="2"/>
+      {both?<>
+        {lettering(FR_TITLE,mid,75,61,end-40,"title",white)}
+        {lettering(fr,(34+end*.57)/2,177,78,end*.53-22,"name",white)}
+        <path d={`M${end*.48} 133 Q${end*.70} 105 ${end-8} 112 Q${end*.69} 113 ${end*.48} 143Z`} fill={white}/>
+        {lettering(AR_TITLE,end*.78,174,32,end*.39-14,"title",white)}
+        {lettering(ar,end*.78,219,33,end*.39-14,"name",white)}
+      </>:<>
+        {lettering(fr?FR_TITLE:AR_TITLE,mid,87,60,end-40,"title",white)}
+        {lettering(fr||ar,mid,199,82,end-40,"name",white)}
+        {line(42,end-12,219,white)}
+      </>}
+      {mark(907,125,1.66)}
+    </g>;
+  }
+  function blackComposition(){
+    const split=showMark?395:500, right=1000-split, leftX=split/2, rightX=1000-leftX;
+    return <g data-dental-layout="black-triptych">
+      <rect width={W} height={H} fill={panelFill}/>
+      <rect x="7" y="7" width="986" height="236" fill="none" stroke="#342314" strokeWidth="11"/>
+      <rect x="9" y="9" width="982" height="232" fill="none" stroke={gold} strokeWidth="3"/>
+      {showMark&&<>
+        <rect x={split} y="12" width={right-split} height="226" fill={url("black-medallion")}/>
+        {night&&<path d={`M${split} 11V239 M${right} 11V239`} stroke="#fdb746" strokeWidth="9" filter={url("glow")}/>}
+        <path d={`M${split} 11V239 M${right} 11V239`} stroke={gold} strokeWidth="3"/>
+      </>}
+      {both?<>
+        {lettering(FR_TITLE,leftX,55,47,split-35,"title",white,{lines:["CHIRURGIEN-","DENTISTE"],leading:46,italic:true})}
+        {line(31,split-25,128)}
+        {lettering(fr,leftX,197,53,split-35,"name",gold,{italic:true})}
+        {lettering(AR_TITLE,rightX,95,44,split-35,"title",white)}
+        {line(right+25,969,128)}
+        {lettering(ar,rightX,197,51,split-35,"name",gold)}
+      </>:<>
+        {lettering(fr?FR_TITLE:AR_TITLE,leftX,fr?55:95,41,split-35,"title",white,fr?{lines:["CHIRURGIEN-","DENTISTE"],leading:46,italic:true}:{})}
+        {line(31,split-25,128)}
+        {lettering(fr||ar,rightX,142,58,split-35,"name",gold,{italic:!!fr})}
+      </>}
+      {mark(500,125,1.86)}
+    </g>;
+  }
+  function medicalComposition(){
+    const start=showMark?228:24, area=1000-start, mid=start+area/2;
+    const arX=start+area*.78, frX=start+area*.24;
+    return <g data-dental-layout="medical-asymmetric">
+      <rect width={W} height={H} fill={panelFill}/>
+      {showMark&&<>
+        <rect width="218" height="250" fill={url("medical-logo")}/>
+        {night&&<path d="M219 0V250" stroke="#99edff" strokeWidth="7" filter={url("glow")}/>}
+        <path d="M219 0V250" stroke="#e2f6ff" strokeWidth="3"/>
+      </>}
+      <path d={`M${start} 237 H${start+area*.39} Q${start+area*.43} 234 ${start+area*.48} 200 L${start+area*.54} 153 Q${start+area*.57} 145 ${start+area*.61} 145 H1000 V250 H${start}Z`} fill={lime}/>
+      <path d={`M${start} 237 H${start+area*.39} Q${start+area*.43} 234 ${start+area*.48} 200 L${start+area*.54} 153 Q${start+area*.57} 145 ${start+area*.61} 145 H1000`} stroke="#dcff9a" strokeWidth="2.2" fill="none"/>
+      {both?<>
+        {lettering(FR_TITLE,mid,72,54,area-32,"title",white)}
+        {lettering(fr,frX,155,62,area*.45-18,"name",white)}
+        {lettering(AR_TITLE,arX,184,29,area*.38-15,"title","#123d71",{dark:true})}
+        {lettering(ar,arX,226,33,area*.38-15,"name","#123d71",{dark:true})}
+      </>:fr?<>
+        {lettering(FR_TITLE,mid,66,49,area-34,"title",white)}
+        {lettering(fr,start+area*.42,135,58,area*.7,"name",white)}
+      </>:<>
+        {lettering(AR_TITLE,mid,65,46,area-34,"title",white)}
+        {lettering(ar,start+area*.42,135,57,area*.7,"name",white)}
+      </>}
+      {mark(109,125,1.84)}
+    </g>;
+  }
+  const description = `${lang==="ar"?"معاينة توضيحية غير معتمدة":"Aperçu indicatif, non BAT"} — ${model}`;
+  return <svg className="studio-sign studio-dental-sign" data-dental-model={model} data-dental-view={thumb?"plat":view} role="img" aria-label={description} viewBox={thumb?"0 0 1000 250":flat?"0 0 1120 340":"0 0 1200 520"}>
     <defs>
       <clipPath id={id("face")}><rect width={W} height={H}/></clipPath>
-      <linearGradient id={id("gold")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff0aa"/><stop offset=".32" stopColor="#c49436"/><stop offset=".58" stopColor="#f4d478"/><stop offset="1" stopColor="#91621b"/></linearGradient>
-      <linearGradient id={id("marble")} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ede8dd"/><stop offset=".47" stopColor="#d9d2c6"/><stop offset=".76" stopColor="#f0ece2"/><stop offset="1" stopColor="#d7d1c5"/></linearGradient>
-      <linearGradient id={id("royal")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#34458f"/><stop offset=".18" stopColor="#22337d"/><stop offset=".64" stopColor="#14235e"/><stop offset="1" stopColor="#101d4e"/></linearGradient>
-      <linearGradient id={id("medical")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#285d98"/><stop offset="1" stopColor="#14376a"/></linearGradient>
-      <linearGradient id={id("black")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#29292a"/><stop offset=".3" stopColor="#121214"/><stop offset="1" stopColor="#08090a"/></linearGradient>
-      <linearGradient id={id("shine")}><stop stopColor="#ffffff" stopOpacity="0"/><stop offset=".5" stopColor="#b8c4ff"/><stop offset="1" stopColor="#ffffff" stopOpacity="0"/></linearGradient>
-      <linearGradient id={id("wall")} x1="0" y1="0" x2="0" y2="1"><stop stopColor={night?"#333538":"#d3c1ad"}/><stop offset="1" stopColor={night?"#14171c":"#a99783"}/></linearGradient>
-      <linearGradient id={id("wood")}><stop stopColor={night?"#362317":"#86522c"}/><stop offset=".45" stopColor={night?"#76502c":"#c58e53"}/><stop offset="1" stopColor={night?"#34251a":"#6d3e21"}/></linearGradient>
-      <linearGradient id={id("glass")} x1="0" y1="0" x2="1" y2="1"><stop stopColor={night?"#17212c":"#647b88"}/><stop offset=".45" stopColor={night?"#25333f":"#a5bec8"}/><stop offset="1" stopColor={night?"#11171e":"#50616b"}/></linearGradient>
-      <filter id={id("glow")} x="-45%" y="-60%" width="190%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
-      <filter id={id("halo")} x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="15"/></filter>
+      <linearGradient id={id("gold")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff0ba"/><stop offset=".16" stopColor="#b27a24"/><stop offset=".39" stopColor="#f8d17a"/><stop offset=".56" stopColor="#b47b24"/><stop offset=".83" stopColor="#f2c664"/><stop offset="1" stopColor="#825014"/></linearGradient>
+      <linearGradient id={id("letter-white")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff"/><stop offset=".76" stopColor="#fafcff"/><stop offset="1" stopColor="#d3dce9"/></linearGradient>
+      <linearGradient id={id("marble")} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff9ef"/><stop offset=".33" stopColor="#e7d9c9"/><stop offset=".63" stopColor="#fff9f0"/><stop offset="1" stopColor="#dfc8b2"/></linearGradient>
+      <radialGradient id={id("marble-light")} cx="36%" cy="25%" r="80%"><stop stopColor="#fff" stopOpacity=".65"/><stop offset="1" stopColor="#fff" stopOpacity="0"/></radialGradient>
+      <linearGradient id={id("royal")} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#123cae"/><stop offset=".25" stopColor="#07359e"/><stop offset=".62" stopColor="#00135c"/><stop offset="1" stopColor="#0a287c"/></linearGradient>
+      <linearGradient id={id("royal-reflection")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#a0d1ff" stopOpacity=".52"/><stop offset="1" stopColor="#8abaff" stopOpacity="0"/></linearGradient>
+      <linearGradient id={id("black")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#242326"/><stop offset=".5" stopColor="#0b0c0d"/><stop offset="1" stopColor="#19191b"/></linearGradient>
+      <radialGradient id={id("black-medallion")}><stop stopColor="#573a17"/><stop offset="1" stopColor="#1a1713"/></radialGradient>
+      <linearGradient id={id("medical")} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#205ea2"/><stop offset=".55" stopColor="#06427e"/><stop offset="1" stopColor="#082950"/></linearGradient>
+      <linearGradient id={id("medical-logo")} x1="0" y1="0" x2="1" y2="0"><stop stopColor="#002f7e"/><stop offset="1" stopColor="#1262b1"/></linearGradient>
+      <linearGradient id={id("lime")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#dcff58"/><stop offset=".44" stopColor="#b4ee14"/><stop offset="1" stopColor="#91d005"/></linearGradient>
+      <linearGradient id={id("cyan")}><stop stopColor="#d7f6ff"/><stop offset=".53" stopColor="#41cbff"/><stop offset="1" stopColor="#008dce"/></linearGradient>
+      <linearGradient id={id("wall")} x1="0" y1="0" x2="0" y2="1"><stop stopColor={night?"#555459":"#e4d7c9"}/><stop offset="1" stopColor={night?"#232326":"#b4a18d"}/></linearGradient>
+      <linearGradient id={id("wood")}><stop stopColor={night?"#3d2115":"#704222"}/><stop offset=".22" stopColor={night?"#9f5a2c":"#b77945"}/><stop offset=".48" stopColor={night?"#d69c5e":"#dba675"}/><stop offset="1" stopColor="#4c2b19"/></linearGradient>
+      <linearGradient id={id("glass")} x1="0" y1="0" x2="1" y2="1"><stop stopColor={night?"#283338":"#718e9b"}/><stop offset=".4" stopColor={night?"#806b4e":"#d0d8d7"}/><stop offset="1" stopColor={night?"#252b2f":"#6d7c80"}/></linearGradient>
+      <linearGradient id={id("inside")} x1="0" y1="0" x2="0" y2="1"><stop stopColor={night?"#e6a358":"#efe3cf"}/><stop offset="1" stopColor={night?"#735638":"#b7a690"}/></linearGradient>
+      <radialGradient id={id("lamp")}><stop stopColor="#ffd7a0" stopOpacity=".8"/><stop offset="1" stopColor="#ffd7a0" stopOpacity="0"/></radialGradient>
+      <filter id={id("glow")} x="-40%" y="-60%" width="180%" height="220%"><feGaussianBlur stdDeviation="3.8"/></filter>
+      <filter id={id("shadow")} x="-30%" y="-50%" width="160%" height="200%"><feGaussianBlur stdDeviation="1.8"/></filter>
+      <filter id={id("halo")} x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="13"/></filter>
     </defs>
-    {!thumb && <>
-      <rect width="1200" height="620" fill={flat?"#f8f5ef":url("wall")}/>
-      {!flat && (marble ? <g aria-hidden="true">{Array.from({length: 64},(_,i)=><rect key={i} x={i*19} y="0" width="16" height="620" fill={url("wood")}/>)}</g> : <g aria-hidden="true">
-        <rect x="0" y="28" width="1200" height="110" fill={url("glass")}/><rect x="0" y="450" width="1200" height="170" fill={url("glass")}/>
-        {[90,310,530,750,970,1190].map(x=><g key={x}><rect x={x} y="28" width="10" height="110" fill="#353b3e"/><rect x={x} y="450" width="10" height="170" fill="#353b3e"/></g>)}
-        <path d="M0 144H1200 M0 447H1200" stroke={night?"#15191d":"#766b5c"} strokeWidth="13"/>
-      </g>)}
-      <rect x="107" y="192" width="1000" height="250" rx="3" fill="#101316" opacity={flat?.13:.4}/>
-      {!flat&&(night||marble)&&<rect x="96" y="176" width="1008" height="258" fill={metal?"#ffb744":"#c4e6ff"} opacity={night?.8:.48} filter={url("halo")}/>}
-      <rect x="100" y="185" width="1000" height="250" rx="2" fill={board} stroke={metal?"#5e4b30":"#14233a"} strokeWidth="2"/>
-    </>}
-    <g transform={thumb?undefined:"translate(100 185)"}>{content}</g>
+    {!thumb&&flat&&<rect width="1120" height="340" fill="#f8f5ef"/>}
+    {!thumb&&!flat&&<g aria-hidden="true">
+      <rect width="1200" height="520" fill={url("wall")}/>
+      {marble?<g>{Array.from({length:58},(_,i)=><rect key={i} x={i*20.8} width="17" height="520" fill={url("wood")}/>)}</g>:<g stroke={night?"#353437":"#a99c8e"} strokeWidth="1.3" opacity=".65">
+        {[45,113,181,249,317,385,453].map(y=><path key={y} d={`M0 ${y}H1200`}/>)}
+        {Array.from({length:10},(_,i)=><path key={i} d={`M${i*135} 0V520`}/>)}
+      </g>}
+      {black&&<rect x="48" y="54" width="1104" height="466" fill="#242327"/>}
+      <rect x="75" y="338" width="1050" height="182" fill="#25282a"/>
+      <rect x="88" y="353" width="1024" height="167" fill={url("inside")}/>
+      <path d="M92 392 Q600 321 1108 392 M140 423 Q600 359 1060 423" stroke="#ffe6bc" strokeWidth="5" fill="none" opacity=".8"/>
+      <rect x="88" y="353" width="1024" height="167" fill={url("glass")} opacity=".48"/>
+      {[90,320,600,880,1110].map(x=><rect key={x} x={x} y="345" width="9" height="175" fill="#292b2c"/>)}
+      <path d="M90 348H1110 M90 511H1110" stroke="#25272a" strokeWidth="10"/>
+      <path d="M90 365L272 510 M950 365L1110 490" stroke="#f4f5ef" strokeWidth="14" opacity=".12"/>
+      {night&&[190,430,770,1010].map(x=><ellipse key={x} cx={x} cy="382" rx="103" ry="64" fill={url("lamp")} opacity=".65"/>)}
+    </g>}
+    {!thumb&&<g aria-hidden="true" transform={flat?"translate(60 45)":"translate(100 75)"}>
+      {!flat&&<>
+        <rect x="-7" y="-3" width="1016" height="270" fill="#161718" opacity=".46" filter={url("shadow")}/>
+        {(night||marble)&&<rect x="-5" y="-5" width="1010" height="260" fill={glow} opacity={night?.85:.42} filter={url("halo")}/>}
+        <path d="M0 250H1000L1011 265H10Z" fill={warm?"#563a22":"#132a43"}/>
+        <path d="M1000 0L1011 12V265L1000 250Z" fill={warm?"#45331e":"#15375d"}/>
+        {[130,375,625,870].map(x=><ellipse key={x} cx={x} cy="258" rx="9" ry="3.3" fill="#fff2ce" opacity={night?.95:.65}/>)}
+      </>}
+      <rect width="1000" height="250" fill={panelFill} stroke={edge} strokeWidth="1.4"/>
+    </g>}
+    <g transform={thumb?undefined:flat?"translate(60 45)":"translate(100 75)"}>
+      <g data-studio-content="true" data-width={W} data-height={H} clipPath={url("face")}>
+        {marble?marbleComposition():royal?royalComposition():black?blackComposition():medicalComposition()}
+        {night&&<rect x="1.5" y="1.5" width="997" height="247" fill="none" stroke={edge} strokeWidth="3.5" opacity=".72"/>}
+        {display.kind==="adapt"&&<rect x="4" y="4" width="992" height="242" rx="3" fill="none" stroke="#f49b48" strokeWidth="3" strokeDasharray="10 6"/>}
+      </g>
+    </g>
     <title>{description}</title>
   </svg>;
 }

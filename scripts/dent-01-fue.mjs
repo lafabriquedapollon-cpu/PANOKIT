@@ -8,6 +8,7 @@ assert.ok(out);mkdirSync(out,{recursive:true});
 const report={head:process.env.GITHUB_SHA,checks:[],errors:[],captures:[]};
 const check=(id,pass,details)=>report.checks.push({id,pass:!!pass,details});
 const models=['DENT-D01-v1','DENT-D02-v1','DENT-D03-v1','DENT-D04-v1'];
+const layouts=['marble-editorial','royal-monumental','black-triptych','medical-asymmetric'];
 const browser=await chromium.launch({headless:true});
 const fr='Dr NOUR TEST',ar='الدكتور نور';
 try{
@@ -30,8 +31,21 @@ try{
      await page.locator('.studio-views button').nth(index).click();
      const k=`${key}/${model}/${mode}`;
      check(`${k}/identity`,await preview.getAttribute('data-dental-model')===model&&await preview.getAttribute('data-dental-view')===mode);
+     check(`${k}/distinct-composition`,await preview.locator('[data-dental-layout]').count()===1&&await preview.locator('[data-dental-layout]').getAttribute('data-dental-layout')===layouts[models.indexOf(model)]);
      const geometry=await preview.locator('[data-studio-name="line"],[data-studio-secondary="title"]').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,text:n.textContent}}));
      check(`${k}/names`,geometry.some(n=>n.text===fr)&&geometry.some(n=>n.text===ar),geometry);
+     const placement=await preview.locator('[data-dental-symbol]').evaluate(node=>{
+       const face=node.closest('[data-studio-content]'),box=node.getBBox(),matrix=face.getCTM().inverse().multiply(node.getCTM());
+       const center=new DOMPoint(box.x+box.width/2,box.y+box.height/2).matrixTransform(matrix);
+       return {x:center.x,y:center.y};
+     });
+     const fn=geometry.find(n=>n.text===fr),an=geometry.find(n=>n.text===ar),ft=geometry.find(n=>n.text==='CHIRURGIEN-DENTISTE'),at=geometry.find(n=>n.text==='طبيب الأسنان');
+     const cx=n=>n.x+n.w/2,cy=n=>n.y+n.h/2;
+     const expectedLayout=fn&&an&&ft&&at&&(model===models[2]
+       ?cx(fn)<placement.x&&cx(ft)<placement.x&&cx(an)>placement.x&&cx(at)>placement.x&&placement.x>450&&placement.x<550
+       :model===models[3]?placement.x<200&&cx(fn)>250&&cx(an)>650&&cy(at)>cy(ft)&&cy(an)>cy(fn)
+       :placement.x>800&&cx(fn)<cx(an)&&cy(ft)<cy(fn)&&cy(ft)<cy(at));
+     check(`${k}/layout-geometry`,expectedLayout,{placement,geometry});
      check(`${k}/bounds`,geometry.every(b=>b.x>=2&&b.y>=2&&b.x+b.w<=998&&b.y+b.h<=248),geometry);
      check(`${k}/no-text-collision`,geometry.every((a,i)=>geometry.slice(i+1).every(b=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<=1||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<=1)),geometry);
      check(`${k}/unique-ids`,await page.evaluate(()=>{const ids=[...document.querySelectorAll('.studio-dental-sign [id]')].map(e=>e.id);return ids.length===new Set(ids).size;}));
