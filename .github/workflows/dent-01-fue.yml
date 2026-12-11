@@ -25,7 +25,11 @@ jobs:
           base=11a743eb9532b8f2f84c521ff2f5c9864610da27
           git merge-base --is-ancestor "$base" HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/dent-01-fue.yml apps/web/public/visuals/studio/dent-d01-scene.webp apps/web/public/visuals/studio/dent-d02-scene.webp apps/web/public/visuals/studio/dent-d03-scene.webp apps/web/public/visuals/studio/dent-d04-scene.webp apps/web/src/app/studio/studio-client.tsx apps/web/src/app/studio/studio-dental-models.ts apps/web/src/app/studio/studio-dental.css apps/web/src/app/studio/studio-dental.tsx scripts/dent-01-fue.mjs | LC_ALL=C sort)"
+          test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/dent-01-fue.yml apps/web/public/visuals/studio/dent-d01-scene.webp apps/web/public/visuals/studio/dent-d02-scene.webp apps/web/public/visuals/studio/dent-d03-scene.webp apps/web/public/visuals/studio/dent-d04-scene.webp apps/web/src/app/studio/studio-client.tsx apps/web/src/app/studio/studio-dental-models.ts apps/web/src/app/studio/studio-dental.css apps/web/src/app/studio/studio-dental.tsx scripts/dent-01-fue.mjs .github/workflows/j10-d1a-security-lab.yml .github/workflows/j11-d1b-outbox-lab.yml scripts/ci-guard-01.sh | LC_ALL=C sort)"
+          # Only the four authorized CI files may differ from the approved R3.4 tree.
+          git diff --exit-code --no-renames 6f6c77a3873f899ceac3a2fde87f343a27cad9b1 HEAD -- . ':(exclude,literal).github/workflows/j10-d1a-security-lab.yml' ':(exclude,literal).github/workflows/j11-d1b-outbox-lab.yml' ':(exclude,literal).github/workflows/dent-01-fue.yml' ':(exclude,literal)scripts/ci-guard-01.sh'
+          bash scripts/ci-guard-01.sh c2b58d600cc03eeea46d1b93cb25d0422218be9d HEAD --self-test
+          bash scripts/ci-guard-01.sh ce310288c57ab2201db6fb9992cc7ba019d0bc37 HEAD --self-test
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint

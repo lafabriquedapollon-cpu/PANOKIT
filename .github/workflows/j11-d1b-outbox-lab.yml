@@ -28,7 +28,7 @@ jobs:
           # Preserve the historical lock boundary at the qualified J11 checkpoint.
           git diff --exit-code ce310288c57ab2201db6fb9992cc7ba019d0bc37 20403436bb0f24375ec519c80d134da63dd2c84c -- pnpm-lock.yaml
           git merge-base --is-ancestor 20403436bb0f24375ec519c80d134da63dd2c84c HEAD
-          git diff --exit-code ce310288c57ab2201db6fb9992cc7ba019d0bc37 HEAD -- apps/api/src/app.module.ts apps/api/src/main.ts apps/web/src/app vercel.json apps/api/vercel.json apps/web/vercel.json
+          bash scripts/ci-guard-01.sh ce310288c57ab2201db6fb9992cc7ba019d0bc37 HEAD
           # J12-A1 is the only reviewed dependency transition; fail closed on any other bytes.
           git merge-base --is-ancestor 5811f2665774477513da8fd37fa95e84ccf1fc5b HEAD
           printf '%s  %s\n' e29fb3701ac6f7d6df85555d291d20e61a3582e13fbf448a8e54fb5e73fdaa6a package.json 12957276e9a91717fe727db585bd704f8dce03a5b2c36d29a47979c1f2abb5c6 pnpm-lock.yaml | sha256sum -c -
