@@ -8,7 +8,7 @@ type Locale = "fr" | "ar";
 const copy = {
   fr: {
     title: "Documentation technique", absent: "La fiche technique de ce produit n’est pas encore disponible. Veuillez contacter notre fabricant pour obtenir davantage d’informations.",
-    contactMissing: "Contact en cours de configuration", contactHint: "Le bouton apparaîtra dès qu’un contact professionnel aura été configuré et autorisé.",
+    contactMissing: "Contact fabricant non disponible",
     onboarding: "Documentation industrielle", steps: ["Document", "Caractéristiques", "Contact", "Récapitulatif"],
     document: "Ajouter la fiche du fabricant", pick: "Sélectionner un PDF", empty: "Aucun fichier sélectionné", invalid: "Sélectionnez un fichier PDF.",
     local: "Sélection locale uniquement. Aucun transfert ni enregistrement serveur.", technical: "Renseigner les caractéristiques dans les champs existants du référentiel. Aucune donnée ne doit être inventée.",
@@ -18,7 +18,7 @@ const copy = {
   },
   ar: {
     title: "الوثائق التقنية", absent: "البطاقة التقنية لهذا المنتج غير متوفرة حالياً. يرجى التواصل مع المصنّع للحصول على مزيد من المعلومات.",
-    contactMissing: "جار إعداد وسيلة الاتصال", contactHint: "سيظهر زر التواصل بعد إعداد رقم مهني معتمد.",
+    contactMissing: "وسيلة الاتصال بالمصنّع غير متوفرة",
     onboarding: "الوثائق الصناعية", steps: ["الوثيقة", "المواصفات", "التواصل", "الملخص"],
     document: "إضافة بطاقة المصنّع", pick: "اختيار ملف PDF", empty: "لم يتم اختيار ملف", invalid: "اختر ملف PDF.",
     local: "اختيار محلي فقط. لا رفع أو حفظ على الخادم.", technical: "أدخل المواصفات في الحقول الموجودة في المرجع. لا تخترع أي بيانات.",
@@ -33,8 +33,9 @@ const copy = {
 export function ProductDocumentation({locale}: {locale: Locale}) {
   const t = copy[locale];
   return <section className="pk-doc pk-doc-public" lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} data-testid="product-documentation">
-    <div className="pk-doc-heading"><span className="pk-doc-icon"><FileText size={23} aria-hidden="true"/></span><div><h2>{t.title}</h2><p>{t.absent}</p></div></div>
-    <div className="pk-doc-empty"><strong>{t.contactMissing}</strong><p>{t.contactHint}</p></div>
+    <div className="pk-doc-heading"><span className="pk-doc-icon"><FileText size={21} aria-hidden="true"/></span><h2>{t.title}</h2></div>
+    <p className="pk-doc-description">{t.absent}</p>
+    <p className="pk-doc-contact-status">{t.contactMissing}</p>
   </section>;
 }
 
