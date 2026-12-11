@@ -8,7 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
-    "test": "node ../../lab-proof/test-ac01-projection.mjs"
+    "test": "node ../../lab-proof/test-ac01-projection.mjs && node --test ../../lab-proof/fiche02b-presentation.test.mjs"
   },
   "dependencies": {
     "next": "^16.0.0",

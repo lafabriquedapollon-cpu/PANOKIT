@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor 7f17957effbaaf19886b928ffa51aaeb4180de18 HEAD
-          test "$(git diff --name-only 7f17957effbaaf19886b928ffa51aaeb4180de18 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/fiche01-v3.yml apps/web/scripts/fiche01-browser-check.mjs apps/web/src/components/j03/industrial-documentation.css apps/web/src/components/j03/industrial-documentation.tsx apps/web/src/components/j03/model-journey.tsx apps/web/src/lib/j03-discovery/discovery-lab.tsx | LC_ALL=C sort)"
+          test "$(git diff --name-only 7f17957effbaaf19886b928ffa51aaeb4180de18 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/fiche01-v3.yml apps/web/scripts/fiche01-browser-check.mjs apps/web/src/components/j03/industrial-documentation.css apps/web/src/components/j03/industrial-documentation.tsx apps/web/src/components/j03/model-journey.tsx apps/web/src/lib/j03-discovery/discovery-lab.tsx apps/web/src/components/j03/pdf-version-presentation.ts apps/web/package.json lab-proof/fiche02b-presentation.test.mjs | LC_ALL=C sort)"
           for f in vercel.json apps/web/vercel.json apps/api/vercel.json; do node -e 'if(require("./"+process.argv[1]).git.deploymentEnabled!==false)process.exit(1)' "$f"; done
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
