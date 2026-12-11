@@ -18,9 +18,10 @@ export type DraftInput={fields:Values;rows:Values[];evidence:string[]};
 export type DraftSnapshot={formatId:string;sequence:number;revision:number;draft:DraftInput};
 export type DraftReason='denied'|'invalid'|'conflict'|'unavailable';
 export type DraftResult<T>={ok:true;value:T}|{ok:false;reason:DraftReason};
+export type DraftSaveCommand={formatId:string;expectedSequence:number;commandId:string;draft:DraftInput};
 export interface LabDraftPort{
  open(id:string):Promise<unknown>;
- save(input:{formatId:string;expectedSequence:number;commandId:string;draft:DraftInput}):Promise<unknown>;
+ save(input:DraftSaveCommand):Promise<unknown>;
 }
 export const validId=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(v);
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype;
@@ -44,6 +45,11 @@ export function validateDraft(v:unknown):DraftInput{
  if(new Set(evidence).size!==evidence.length)return fail();
  return {fields:fields(v.fields,shape),rows,evidence};
 }
+/** Shared descriptive request validation only: never establishes identity or permission. */
+export function parseDraftSaveCommand(v:unknown):DraftSaveCommand{
+ if(!exact(v,['formatId','expectedSequence','commandId','draft'])||!validId(v.formatId)||typeof v.expectedSequence!=='number'||!Number.isSafeInteger(v.expectedSequence)||Object.is(v.expectedSequence,-0)||v.expectedSequence<0||v.expectedSequence>=4096||typeof v.commandId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v.commandId))return fail();
+ return {formatId:v.formatId,expectedSequence:v.expectedSequence,commandId:v.commandId,draft:validateDraft(v.draft)};
+}
 export const emptyDraft=():DraftInput=>({fields:{},rows:[],evidence:[]});
 export function parseSnapshot(v:unknown,id:string):DraftSnapshot{
  if(!exact(v,['formatId','sequence','revision','draft'])||v.formatId!==id||!validId(v.formatId)||typeof v.sequence!=='number'||!Number.isSafeInteger(v.sequence)||v.sequence<0||v.sequence>4096||typeof v.revision!=='number'||!Number.isSafeInteger(v.revision)||v.revision<0||v.revision>1024||v.revision>v.sequence||(v.sequence===0)!==(v.revision===0))return fail();
@@ -51,7 +57,7 @@ export function parseSnapshot(v:unknown,id:string):DraftSnapshot{
  return {formatId:v.formatId,sequence:v.sequence,revision:v.revision,draft};
 }
 export function parseDraftResult<T>(v:unknown,p:(v:unknown)=>T):DraftResult<T>{
- try{if(exact(v,['ok','value'])&&v.ok===true)return {ok:true,value:p(v.value)};if(exact(v,['ok','reason'])&&v.ok===false&&['denied','invalid','conflict','unavailable'].includes(String(v.reason)))return {ok:false,reason:v.reason as DraftReason};}catch{/* refuse malformed result */}return {ok:false,reason:'unavailable'};
+ try{if(exact(v,['ok','value'])&&v.ok===true)return {ok:true,value:p(v.value)};if(exact(v,['ok','reason'])&&v.ok===false&&typeof v.reason==='string'&&['denied','invalid','conflict','unavailable'].includes(v.reason))return {ok:false,reason:v.reason as DraftReason};}catch{/* refuse malformed result */}return {ok:false,reason:'unavailable'};
 }
 export function parseReceipt(v:unknown,id:string,sequence:number,revision:number):Summary{
  const r=parseSummary(v);if(r.formatId!==id||r.sequence!==sequence+1||r.revision!==revision+1||r.state!=='draft')return fail();return r;
@@ -89,18 +95,19 @@ export function describeDraftOmissions(input:unknown){
 
 /** Confirm the exact revision by a fresh authorized read, never by the receipt alone. */
 export async function saveAndReopenDraft(port:LabDraftPort,snapshot:DraftSnapshot,commandId:string,input:unknown):Promise<DraftResult<DraftSnapshot>>{
- let previous:DraftSnapshot,clean:DraftInput;
+ let previous:DraftSnapshot,clean:DraftInput,command:DraftSaveCommand;
  try{
   previous=parseSnapshot(snapshot,snapshot.formatId);
-  clean=validateDraft(input);
-  if(previous.sequence>=4096||previous.revision>=1024||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(commandId))return {ok:false,reason:'invalid'};
+  if(previous.revision>=1024)return {ok:false,reason:'invalid'};
+  command=parseDraftSaveCommand({formatId:previous.formatId,expectedSequence:previous.sequence,commandId,draft:input});
+  clean=validateDraft(command.draft);
  }catch{return {ok:false,reason:'invalid'};}
  const equalValues=(a:Values,b:Values)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&a[k]===b[k]);
  const equalDraft=(a:DraftInput,b:DraftInput)=>equalValues(a.fields,b.fields)&&a.rows.length===b.rows.length&&a.rows.every((row,i)=>equalValues(row,b.rows[i]))&&a.evidence.length===b.evidence.length&&a.evidence.every(k=>b.evidence.includes(k));
  try{
   const {formatId,sequence,revision}=previous;
   // Do not let a port mutate the reference used for verifying its reply.
-  const receipt=parseDraftResult(await port.save({formatId,expectedSequence:sequence,commandId,draft:validateDraft(clean)}),v=>parseReceipt(v,formatId,sequence,revision));
+  const receipt=parseDraftResult(await port.save(command),v=>parseReceipt(v,formatId,sequence,revision));
   if(!receipt.ok)return receipt;
   const read=parseDraftResult(await port.open(formatId),v=>parseSnapshot(v,formatId));
   if(!read.ok)return {ok:false,reason:read.reason==='denied'||read.reason==='conflict'?read.reason:'unavailable'};
