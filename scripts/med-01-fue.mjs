@@ -27,6 +27,7 @@ try{
    await page.locator('#studio-dental-fr').fill(fr);
    await page.locator('#studio-dental-ar').fill(ar);
    const preview=page.locator('.studio-main-sign-scroll svg');
+   check(key+'/scene-decodes',await page.evaluate(async()=>{try{const im=new Image();im.src='/visuals/studio/dent-d02-scene.webp';await im.decode();return im.naturalWidth===1000&&im.naturalHeight===517;}catch{return false;}}));
    for(const model of models){
     await page.locator('[data-medical-choice="'+model+'"]').click();
     for(const [index,mode] of ['plat','jour','nuit'].entries()){
@@ -34,6 +35,8 @@ try{
      const k=key+'/'+model+'/'+mode;
      check(k+'/identity',await preview.getAttribute('data-medical-model')===model&&await preview.getAttribute('data-medical-view')===mode);
      await page.evaluate(()=>document.fonts.ready);
+     const scene=preview.locator('[data-medical-scene]');
+     check(k+'/scene-mode',mode==='plat'?await scene.count()===0:await scene.count()===1&&await scene.getAttribute('href')==='/visuals/studio/dent-d02-scene.webp');
      const geometry=await preview.locator('[data-studio-name="line"],[data-studio-secondary="title"]').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,text:n.textContent}}));
      const fn=geometry.find(n=>n.text===fr),an=geometry.find(n=>n.text===ar);
      check(k+'/names',!!fn&&!!an,geometry);
