@@ -44,21 +44,28 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
     const size = opts.condensed ? max : fit(longest,max,width), leading = opts.leading ?? size*1.12;
     const common = {x,y,textAnchor:"middle" as const,direction:rtl?"rtl" as const:"ltr" as const,unicodeBidi:"plaintext" as const,fontSize:size,textLength:opts.condensed?width-10:undefined,lengthAdjust:opts.condensed?"spacingAndGlyphs" as const:undefined,fontFamily:rtl?"Arial, 'Noto Sans Arabic', sans-serif":latinFont,fontWeight:700,fontStyle:opts.italic&&!rtl?"italic" as const:"normal" as const};
     const words = lines.length===1 ? value : lines.map((line,i)=><tspan key={i} x={x} y={y+i*leading}>{line}</tspan>);
-    const depth=opts.dark?2:flat?4:royal||medical?11:8;
+    const depth=opts.dark?2:flat?4:royal||medical?12:9;
     const shade=opts.dark?"#81ab08":marble?"#694318":black?"#603917":"#263f68";
     return <g>
       <g aria-hidden="true">
         {!opts.dark&&night&&<text {...common} fill={warm?"#ffd27b":"#d9f7ff"} stroke={warm?"#ffc05f":"#98e6ff"} strokeWidth="2.7" filter={url("glow")} opacity=".8">{words}</text>}
-        {!opts.dark&&<text {...common} transform="translate(3 6)" fill="#11151c" filter={url("shadow")} opacity={flat?.36:.65}>{words}</text>}
+        {!opts.dark&&<text {...common} transform="translate(4 8)" fill="#11151c" filter={url("shadow")} opacity={flat?.36:.72}>{words}</text>}
         {Array.from({length:depth},(_,i)=><text key={i} {...common} transform={`translate(${(depth-i)*.65} ${(depth-i)*.85})`} fill={shade} opacity={opts.dark?.35:1}>{words}</text>)}
+        {!opts.dark&&<text {...common} transform="translate(.8 1.2)" fill="none" stroke={warm?"#684213":"#8197b4"} strokeWidth="2" opacity=".85">{words}</text>}
       </g>
-      <text {...common} data-studio-name={kind==="name"?display.kind:undefined} data-studio-secondary={kind==="title"?"title":undefined} fill={color} stroke={opts.dark?"none":warm?"#e9bc70":"#f5faff"} strokeWidth={opts.dark?0:marble?.75:.65} paintOrder="stroke fill">{words}</text>
+      <text {...common} data-studio-name={kind==="name"?display.kind:undefined} data-studio-secondary={kind==="title"?"title":undefined} fill={color} stroke={opts.dark?"none":warm?"#ffe4a0":"#f8fbff"} strokeWidth={opts.dark?0:marble?.9:.8} paintOrder="stroke fill">{words}</text>
     </g>;
   }
-  function line(x1:number,x2:number,y:number,color:string=gold){return <g aria-hidden="true">
-    {night&&<path d={`M${x1} ${y}H${x2}`} stroke={warm?"#ffb84a":"#9ee7ff"} strokeWidth="6" filter={url("glow")}/>}
-    <path d={`M${x1} ${y}H${x2}`} stroke={color} strokeWidth="2.5" strokeLinecap="round"/>
-  </g>;}
+  // Solid layered strokes avoid invalid object-bounding-box gradients on straight lines.
+  function line(x1:number,x2:number,y:number,color:string=gold){
+    const metallic=color===gold;
+    return <g aria-hidden="true">
+      {(night||black)&&<path d={`M${x1} ${y}H${x2}`} stroke={metallic?"#ffb84a":"#9ee7ff"} strokeWidth="7" filter={url("glow")} opacity={night?.9:.45}/>}
+      <path d={`M${x1} ${y+1.4}H${x2}`} stroke={metallic?"#79501c":"#365582"} strokeWidth="4.2" strokeLinecap="round"/>
+      <path d={`M${x1} ${y}H${x2}`} stroke={metallic?"#dcae54":"#f3f8ff"} strokeWidth="3.4" strokeLinecap="round"/>
+      <path d={`M${x1} ${y-1}H${x2}`} stroke={metallic?"#ffe3a0":"#fff"} strokeWidth="1.1" strokeLinecap="round"/>
+    </g>;
+  }
   function mark(cx:number,cy:number,scale:number){
     if(!showMark)return null;
     return <g transform={`translate(${cx-50*scale} ${cy-55*scale}) scale(${scale})`} data-dental-symbol="true">
@@ -70,7 +77,7 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
           <path d={IMPLANT} fill={gold} stroke="#6e4817" strokeWidth="1.2"/>
           {[72,78,84,90,96,102].map((y,i)=><path key={y} d={`M${30+i*2} ${y} Q50 ${y+8} ${70-i*2} ${y}`} fill="none" stroke={gold} strokeWidth="4.2" strokeLinecap="round"/>)}
         </>:black?<>
-          {night&&<g filter={url("glow")} fill="none" stroke="#ffba3e" strokeWidth="9"><path d={TOOTH}/><path d={SWASH}/></g>}
+          <g filter={url("glow")} fill="none" stroke="#ffba3e" strokeWidth="9" opacity={night?.95:.42}><path d={TOOTH}/><path d={SWASH}/></g>
           <path d={TOOTH} fill="none" stroke="#6b410a" strokeWidth="9" transform="translate(2 3)"/>
           <path d={TOOTH} fill="none" stroke={gold} strokeWidth="7.5"/>
           <path d={SWASH} fill={gold} stroke="#eab34b" strokeWidth=".8"/>
@@ -90,22 +97,22 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
     return <g data-dental-layout="marble-editorial">
       <rect width={W} height={H} fill={panelFill}/>
       <g aria-hidden="true" opacity=".88" fill="none" strokeLinecap="round">
-        <path d="M-25 210 C92 167 120 78 228 68 S388 141 508 63 S676 33 804-15 M108 268 C155 195 235 214 313 154 S421 77 456-12 M552 262 C624 169 684 180 775 104 S894 48 1007 13 M774 262 C831 195 933 205 1015 147" stroke="#a88665" strokeWidth="2.2"/>
+        <path d="M-25 210 C92 167 120 78 228 68 S388 141 508 63 S676 33 804-15 M108 268 C155 195 235 214 313 154 S421 77 456-12 M552 262 C624 169 684 180 775 104 S894 48 1007 13 M774 262 C831 195 933 205 1015 147" stroke="#a88665" strokeWidth="1.4" opacity=".76"/>
         <path d="M-25 216 C92 173 120 84 228 74 S388 147 508 69 S676 39 804-9 M113 268 C160 200 240 219 318 159 S426 82 461-7 M557 262 C629 174 689 185 780 109 S899 53 1012 18" stroke="#c9b7a3" strokeWidth=".8"/>
         {Array.from({length:10},(_,i)=><path key={i} d={`M${i*107-80} -10 Q${i*107-36} 32 ${i*107+14} 45 T${i*107+84} 110 T${i*107+136} 175`} stroke={i%2?"#b9a38d":"#ece2d8"} strokeWidth={i%3?.9:2.8} opacity=".45"/>)}
       </g>
       <g aria-hidden="true" fill="none" strokeLinecap="round" opacity=".58">
-        <path d="M-5 232 L65 201 98 174 143 162 177 130 206 103 228 68 274 50 303 27 328 0 M177 130 L195 161 245 190 267 223 305 250 M228 68 L256 86 286 94 322 124 M552 250 L602 212 624 169 671 152 704 119 775 104 820 66 864 52 922 20 960 0 M671 152 L701 190 744 213 769 251" stroke="#9e7453" strokeWidth="1.35"/>
+        <path d="M-5 232 L65 201 98 174 143 162 177 130 206 103 228 68 274 50 303 27 328 0 M177 130 L195 161 245 190 267 223 305 250 M228 68 L256 86 286 94 322 124 M552 250 L602 212 624 169 671 152 704 119 775 104 820 66 864 52 922 20 960 0 M671 152 L701 190 744 213 769 251" stroke="#9e7453" strokeWidth="1.15"/>
         <path d="M0 230 L67 204 100 177 145 165 180 132 210 105 232 71 277 54 307 30 332 0 M550 250 L605 216 628 172 675 156 708 123 779 108 824 70 869 56 927 24 965 0" stroke="#c9a17c" strokeWidth="3.1" opacity=".45"/>
       </g>
-      <rect width={W} height={H} fill="#927d6b" filter={url("mineral")} opacity=".29" aria-hidden="true"/>
+      <rect width={W} height={H} fill="#927d6b" filter={url("mineral")} opacity=".18" aria-hidden="true"/>
       <rect width={W} height={H} fill={url("marble-light")} opacity=".28"/>
       <rect x="2" y="2" width="996" height="246" rx="1" stroke={gold} fill="none" strokeWidth="2.4"/>
       {both?<>
         {lettering(FR_TITLE,mid,76,64,end-34,"title",gold)}
         {line(40,end-8,98)}
         {lettering(fr,(34+end*.55)/2,190,73,end*.51-30,"name",gold)}
-        <path d={`M${end*.55} 112V224`} stroke={gold} strokeWidth="2"/>
+        <g aria-hidden="true"><path d={`M${end*.55+1.5} 112V224`} stroke="#845b26" strokeWidth="3.8"/><path d={`M${end*.55} 112V224`} stroke="#e4b961" strokeWidth="2.8"/><path d={`M${end*.55-1} 112V224`} stroke="#fff1c7" strokeWidth=".9"/></g>
         {lettering(AR_TITLE,end*.78,151,49,end*.39-12,"title","#754819")}
         {lettering(ar,end*.78,215,53,end*.39-12,"name",gold)}
       </>:<>
@@ -145,11 +152,15 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       <rect width={W} height={H} fill={panelFill}/>
       <rect x="7" y="7" width="986" height="236" fill="none" stroke="#342314" strokeWidth="11"/>
       <rect x="9" y="9" width="982" height="232" fill="none" stroke={gold} strokeWidth="3"/>
+      <path d="M12 240H988" stroke="#ffb53b" strokeWidth="9" opacity={night?.85:.4} filter={url("glow")}/>
+      <path d="M12 240H988" stroke="#e9bc65" strokeWidth="2" opacity=".9"/>
       {showMark&&<>
         <rect x={split} y="0" width={right-split} height="250" fill={url("black-medallion")}/>
         <rect x={split+2} y="2" width={right-split-4} height="246" fill="none" stroke="#6b4b26" strokeWidth="4"/>
-        {night&&<path d={`M${split} 11V239 M${right} 11V239`} stroke="#fdb746" strokeWidth="9" filter={url("glow")}/>}
-        <path d={`M${split} 11V239 M${right} 11V239`} stroke={gold} strokeWidth="3"/>
+        <path d={`M${split} 11V239 M${right} 11V239`} stroke="#fdb746" strokeWidth="10" filter={url("glow")} opacity={night?.95:.48}/>
+        <path d={`M${split} 11V239 M${right} 11V239`} stroke="#8b5d28" strokeWidth="5"/>
+        <path d={`M${split} 11V239 M${right} 11V239`} stroke="#f5ce75" strokeWidth="2.5"/>
+        <path d={`M${split+1} 11V239 M${right+1} 11V239`} stroke="#fff0ba" strokeWidth=".8"/>
       </>}
       {both?<>
         {lettering(FR_TITLE,leftX,56,48,split-35,"title",white,{lines:["CHIRURGIEN-","DENTISTE"],leading:47,italic:true})}
@@ -177,6 +188,8 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
         <path d="M3 1H210" stroke="#8fc4f4" strokeWidth="2" opacity=".7"/>
         {night&&<path d="M219 0V250" stroke="#99edff" strokeWidth="7" filter={url("glow")}/>}
         <path d="M219 0V250" stroke="#e2f6ff" strokeWidth="3"/>
+        <path d="M4 246H214" stroke="#87eaff" strokeWidth="8" filter={url("glow")} opacity={night?.95:.55}/>
+        <path d="M4 246H214" stroke="#c9f6ff" strokeWidth="2.8"/>
       </>}
       <path d={`M${start} 237 H${start+area*.39} L${start+area*.54} 145 H1000 V250 H${start}Z`} fill={lime}/>
       <path d={`M${start} 237 H${start+area*.39} L${start+area*.54} 145 H1000`} stroke="#dcff9a" strokeWidth="2.2" fill="none"/>
@@ -239,7 +252,8 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
         {(night||marble)&&<rect x="-5" y="-5" width="1010" height="260" fill={glow} opacity={night?.85:.42} filter={url("halo")}/>}
         <path d="M0 250H1000L1014 278H14Z" fill={warm?"#563a22":"#132a43"}/>
         <path d="M0 251H1000" stroke={warm?"#d39a42":"#6399c4"} strokeWidth="3" opacity=".85"/>
-        {(night||marble)&&<path d="M0 251H1000" stroke={glow} strokeWidth="7" filter={url("glow")} opacity=".8"/>}
+        {(night||marble||black||medical)&&<path d="M0 251H1000" stroke={glow} strokeWidth="7" filter={url("glow")} opacity={night?.8:.48}/>}
+        {(black||medical)&&<path d="M2 253H998" stroke={black?"#ffd077":"#c1f3ff"} strokeWidth="2.8" opacity=".9"/>}
         <path d="M1000 0L1014 12V278L1000 250Z" fill={warm?"#45331e":"#15375d"}/>
         {[130,375,625,870].map(x=><g key={x}>
           <ellipse cx={x} cy="269" rx="12" ry="4.3" fill="#fff2ce" opacity={night?.98:.8}/>
@@ -250,7 +264,7 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
     </g>}
     <g transform={thumb?undefined:flat?"translate(60 45)":sceneTransform}>
       {/* Raised decorative caps match the approved silhouette; not fabrication specifications. */}
-      {medical&&showMark&&<rect x="0" y="-20" width="218" height="20" fill={url("medical-logo")} stroke="#175aa0" strokeWidth="1"/>}
+      {medical&&showMark&&<g aria-hidden="true"><rect x="0" y="-20" width="218" height="20" fill={url("medical-logo")} stroke="#175aa0" strokeWidth="1"/>{!thumb&&!flat&&<><path d="M0 -20H218L229 -12H11Z" fill="#357dbd"/><path d="M218 -20L229 -12V250L218 250Z" fill="#082e61"/></>}</g>}
       {black&&showMark&&<rect x="395" y="-12" width="210" height="12" fill={url("black-medallion")} stroke="#6b4b26" strokeWidth="1"/>}
       <g data-studio-content="true" data-width={W} data-height={H} clipPath={url("face")}>
         {marble?marbleComposition():royal?royalComposition():black?blackComposition():medicalComposition()}
