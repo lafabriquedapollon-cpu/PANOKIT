@@ -75,6 +75,23 @@ try{
  await capture(p,'01-draft');checks.push('dirty-beforeunload');
  await p.locator('.draft-form > label input').check();await p.locator('.draft-actions button').last().click();await p.getByText('Révision enregistrée en mémoire',{exact:true}).waitFor();assert(await p.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))));
  const reopenedImport=lab.draftOpen('editor',id);assert(reopenedImport.ok);assert.equal(reopenedImport.value.revision,1);assert.equal(await widthField.inputValue(),String(legacy.widthMm));assert.equal(reopenedImport.value.draft.fields['legacy.widthMm'],String(legacy.widthMm));
+ // LOT2-C: reverting a field does not create a dirty draft; discarding restores
+ // the verified revision, clears pending import/confirmation and never writes.
+ await widthField.fill('');await widthField.fill(String(legacy.widthMm));
+ assert(await p.locator('.draft-actions button').first().isDisabled());
+ assert(await p.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))));
+ await widthField.fill(String(Number(legacy.widthMm)+1));
+ await p.locator('.draft-form > label input').check();
+ await putImport({formatId:id,fields:{'legacy.widthMm':'99'},rows:[]});
+ await p.locator('[data-draft-import-preview]').waitFor();
+ await p.getByRole('button',{name:'Abandonner les modifications',exact:true}).click();
+ assert.equal(await widthField.inputValue(),String(legacy.widthMm));
+ assert.equal(await p.locator('[data-draft-import-preview]').count(),0);
+ assert(!(await p.locator('.draft-form > label input').isChecked()));
+ assert(await p.locator('.draft-actions button').first().isDisabled());
+ assert(await p.locator('.draft-actions button').last().isDisabled());
+ assert(await p.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))));
+ assert.deepEqual(lab.draftOpen('editor',id),reopenedImport);
  await p.getByRole('button',{name:'Fermer',exact:true}).click();await choose(p);await loadReview(p);await act(p,'Soumettre');await p.getByText(/Décision enregistrée en mémoire/).waitFor();checks.push('create-submit');await p.close();
  p=await page('approver');await choose(p);await loadReview(p);await act(p,'Approuver');await p.getByRole('alert').filter({hasText:'Justificatifs non vérifiés'}).waitFor();await capture(p,'02-unverified');checks.push('unverified');await p.locator('.review-panel > div > button').click();await act(p,'Rejeter','TEST_ONLY reject');await p.getByText(/Décision enregistrée en mémoire/).waitFor();checks.push('reject');await p.close();
  p=await page('editor');await choose(p);await p.getByRole('button',{name:'Modifier le brouillon LAB'}).click();await p.locator('.draft-open button').click();await p.locator('[data-field="legacy.widthMm"]').fill('120');await p.locator('.draft-form > label input').check();await p.locator('.draft-actions button').last().click();await p.getByText('Révision enregistrée en mémoire',{exact:true}).waitFor();await p.getByRole('button',{name:'Fermer',exact:true}).click();await p.locator('.cat-tabs button').nth(1).click();await choose(p);await p.locator('.cat-tabs button').nth(5).click();await p.locator('.catrows article').first().waitFor();assert.equal(await p.locator('.catrows article').count(),4);await capture(p,'03-history');checks.push('revision-history');await p.close();
