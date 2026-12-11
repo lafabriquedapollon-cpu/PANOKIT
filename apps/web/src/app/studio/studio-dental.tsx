@@ -87,10 +87,11 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       {lettering(oneName,showMark?415:500,166,65,showMark?700:880,"name")}
       {mark(850,125,1.42)}
     </> : both ? <>
-      {lettering(frName,center,77,54,width,"name")}
-      {lettering(titleFr,center,111,29,width,"title",secondary)}
-      {lettering(arName,center,170,51,width,"name")}
-      {lettering(titleAr,center,205,29,width,"title",secondary)}
+      {/* Separate bilingual baselines using the measured FR/AR font extents from real Chromium. */}
+      {lettering(frName,center,61,46,width,"name")}
+      {lettering(titleFr,center,105,24,width,"title",secondary)}
+      {lettering(arName,center,156,43,width,"name")}
+      {lettering(titleAr,center,202,23,width,"title",secondary)}
       {mark(marble||royal?865:94,125,1.28)}
     </> : <>
       {lettering(oneTitle,center,89,marble?57:royal?60:49,width,"title",secondary)}
