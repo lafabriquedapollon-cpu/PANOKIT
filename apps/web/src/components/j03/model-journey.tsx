@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ChevronRight, Info, LockKeyhole } from "lucide-react";
+import { ProductDocumentation } from "@/components/j03/industrial-documentation";
 import { CatalogueImage } from "@/components/j03/catalogue-image";
 import { CatalogueHeader, CatalogueFooter } from "@/components/j03/catalogue-header";
 import { catalogueText, j03ModelName, J03_ACTIVITIES, type J03Model, type CatalogueLocale } from "@/lib/j03-catalogue";
@@ -42,6 +43,7 @@ export function ModelJourney({ model, locale }: { model: J03Model; locale: Catal
             <Link href={`/catalogue/enseignes/lumineuses?lang=${locale}`} className="j03-quiet-link">
               <ArrowLeft size={16} aria-hidden="true"/>{t.backModels}
             </Link>
+            <ProductDocumentation locale={locale}/>
           </aside>
           <section className="j03-form-panel" aria-labelledby="j03-step-title">
             <p className="j03-eyebrow">{t.currentStep} {step === "activity" ? "1 / 2" : "2 / 2"}</p>
