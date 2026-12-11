@@ -8,6 +8,12 @@ jobs:
   actual-app:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      FICHE_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -40,7 +46,7 @@ jobs:
           printf '%s\n' '{"name":"panokit-browser-lab","version":"0.0.0","private":true,"dependencies":{"playwright":"1.65.1"}}' > package.json
           echo '089dd64d2f709c5ac17b105afb5d1ef79c2af98d6a9afe597955b431d9b90c28  package-lock.json' | sha256sum -c -
           npm ci --ignore-scripts --no-audit --no-fund
-          ./node_modules/.bin/playwright install chromium
+          ./node_modules/.bin/playwright install --with-deps "$FICHE_BROWSER"
       - name: Test the actual Next app and existing catalogue
         run: |
           set -euo pipefail
@@ -51,13 +57,13 @@ jobs:
           for i in $(seq 1 60); do curl --fail --silent http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done
           curl --fail --silent http://127.0.0.1:3000/ >/dev/null
           node apps/web/scripts/fiche01-browser-check.mjs
-          node apps/web/scripts/j03-browser-check.mjs
+          if [ "$FICHE_BROWSER" = chromium ]; then node apps/web/scripts/j03-browser-check.mjs; fi
           (cd proof/fiche01; sha256sum *.png *.json > SHA256SUMS)
       - name: Preserve actual route evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: fiche01-actual-catalogue-proof
+          name: fiche01-actual-catalogue-${{ matrix.browser }}-proof
           path: proof/
           retention-days: 7
           if-no-files-found: warn
