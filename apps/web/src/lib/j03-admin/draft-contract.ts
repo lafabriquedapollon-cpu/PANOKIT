@@ -63,3 +63,49 @@ export function toModelDraft(input:DraftInput,evidence:(k:string)=>unknown){
  if(v.evidence.length)legacy.evidence=v.evidence.map(evidence);
  return {legacy,manufacturer,details};
 }
+
+/** LOT2-C: descriptive import only. No revision, evidence, authority or save. */
+export type DraftImport=Pick<DraftInput,'fields'|'rows'>;
+export function parseDraftImport(v:unknown,expectedFormatId:string):DraftImport{
+ if(!validId(expectedFormatId)||!exact(v,['formatId','fields','rows'])||v.formatId!==expectedFormatId)return fail();
+ const clean=validateDraft({fields:v.fields,rows:v.rows,evidence:[]});
+ return {fields:clean.fields,rows:clean.rows};
+}
+/** Bound file content before parsing; imported data never carries a proof or authority. */
+export function parseDraftImportText(text:unknown,expectedFormatId:string):DraftInput{
+ const limit=3*1024*1024;
+ if(typeof text!=='string'||text.length>limit||new TextEncoder().encode(text).byteLength>limit)return fail();
+ try{return {...parseDraftImport(JSON.parse(text),expectedFormatId),evidence:[]};}catch{return fail();}
+}
+/** Inventory omissions, not required-field rules or industrial eligibility. */
+export function describeDraftOmissions(input:unknown){
+ const clean=validateDraft(input);
+ return {
+  fields:Object.keys(shape).filter(k=>!Object.hasOwn(clean.fields,k)),
+  bomEmpty:clean.rows.length===0,
+  bomRows:clean.rows.map((row,index)=>({index,fields:Object.keys(bomShape).filter(k=>!Object.hasOwn(row,k))})),
+ };
+}
+
+/** Confirm the exact revision by a fresh authorized read, never by the receipt alone. */
+export async function saveAndReopenDraft(port:LabDraftPort,snapshot:DraftSnapshot,commandId:string,input:unknown):Promise<DraftResult<DraftSnapshot>>{
+ let previous:DraftSnapshot,clean:DraftInput;
+ try{
+  previous=parseSnapshot(snapshot,snapshot.formatId);
+  clean=validateDraft(input);
+  if(previous.sequence>=4096||previous.revision>=1024||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(commandId))return {ok:false,reason:'invalid'};
+ }catch{return {ok:false,reason:'invalid'};}
+ const equalValues=(a:Values,b:Values)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&a[k]===b[k]);
+ const equalDraft=(a:DraftInput,b:DraftInput)=>equalValues(a.fields,b.fields)&&a.rows.length===b.rows.length&&a.rows.every((row,i)=>equalValues(row,b.rows[i]))&&a.evidence.length===b.evidence.length&&a.evidence.every(k=>b.evidence.includes(k));
+ try{
+  const {formatId,sequence,revision}=previous;
+  // Do not let a port mutate the reference used for verifying its reply.
+  const receipt=parseDraftResult(await port.save({formatId,expectedSequence:sequence,commandId,draft:validateDraft(clean)}),v=>parseReceipt(v,formatId,sequence,revision));
+  if(!receipt.ok)return receipt;
+  const read=parseDraftResult(await port.open(formatId),v=>parseSnapshot(v,formatId));
+  if(!read.ok)return {ok:false,reason:read.reason==='denied'||read.reason==='conflict'?read.reason:'unavailable'};
+  if(read.value.sequence>receipt.value.sequence)return {ok:false,reason:'conflict'};
+  if(read.value.sequence!==receipt.value.sequence||read.value.revision!==receipt.value.revision||!equalDraft(read.value.draft,clean))return {ok:false,reason:'unavailable'};
+  return read;
+ }catch{return {ok:false,reason:'unavailable'};}
+}
