@@ -48,6 +48,13 @@ jobs:
           if [ "$PR_HEAD_REF" = "quality/main-ci-20261127" ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$PUSH_REF" = "quality/main-ci-20261127" ]; }; then
             test "$(git diff --name-only 63975ae83e82cf160a4e5361804fa5a7c01d3977 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/j02-bilingual.yml .github/workflows/j03-continuity.yml .github/workflows/j03-fue.yml .github/workflows/j03-industrial.yml .github/workflows/j03-pg.yml .github/workflows/j05-restored-fue.yml .github/workflows/recovery-product-ci.yml | LC_ALL=C sort)"
           fi
+      - name: Verify premium branch provenance and scope
+        if: github.event_name == 'push' && github.ref_name == 'feature/studio-ma-premium-20261211'
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 11a743eb9532b8f2f84c521ff2f5c9864610da27 HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git diff --name-only 11a743eb9532b8f2f84c521ff2f5c9864610da27 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/j05-restored-fue.yml apps/web/src/app/studio/studio-client.tsx apps/web/src/app/studio/studio-premium.ts apps/web/src/app/studio/studio-renderer.tsx apps/web/src/app/studio/studio.css | LC_ALL=C sort)"
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
@@ -143,6 +150,11 @@ jobs:
                 check(k+'/flat-color',await sign.locator('rect').nth(1).getAttribute('fill')===color);
                 check(k+'/reflow',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
                 check(k+'/name-bounds',within(await bounds(sign)));
+                check(k+'/decoration',await sign.locator('[data-studio-decoration="'+layout+'"] path').count()>=2);
+                const secondary=await sign.locator('[data-studio-secondary="activity"]').evaluate(n=>{const b=n.getBBox(),g=n.closest('[data-studio-content]');return {x:b.x,y:b.y,w:b.width,h:b.height,width:Number(g.dataset.width),height:Number(g.dataset.height)}});
+                check(k+'/activity-bounds',secondary.x>=2&&secondary.y>=2&&secondary.x+secondary.w<=secondary.width-2&&secondary.y+secondary.h<=secondary.height-2,secondary);
+                const nb=await bounds(sign);
+                check(k+'/name-activity-separation',nb.every(b=>b.y+b.h<=secondary.y+1),{name:nb,activity:secondary});
                 if(width===1440)await p.screenshot({path:join(out,'premium-'+lang+'-'+id+'.png'),fullPage:true,animations:'disabled'});
                 for(const mode of [1,2]){await views.nth(mode).click();check(k+'/master-'+mode,await sign.locator('[data-studio-master]').count()===1);check(k+'/color-'+mode,await sign.locator('[data-studio-board]').getAttribute('fill')===color);}
                 await views.nth(0).click();

@@ -120,25 +120,56 @@ export function Sign({data,template,view,palette,lang,thumb=false,defaultBoard=f
   const facade=view!=="plat"&&!thumb, night=view==="nuit";
   const w=facade?461:thumb?200:730, h=facade?73:thumb?70:246;
   const lines=splitPreservingText(data.name), long=nameNeedsAdaptation(data.name);
-  const hasLogo=template===2&&Boolean(data.logo), rtl=/[\u0600-\u06ff]/u.test(data.name);
+  const hasLogo=template===2&&Boolean(data.logo), rtl=/[\u0600-\u06ff]/u.test(data.name.trim()||tr(lang,"Votre nom commercial"));
   const center=template!==3||rtl, x=hasLogo?w*.64:center?w/2:w*.12;
   const available=hasLogo?w*.59:template===3?w*.73:w*.82;
   const textLines=long?[tr(lang,"Nom à adapter")]:lines.length?lines:[tr(lang,"Votre nom commercial")];
-  const desired=facade?(textLines.length===1?39:textLines.length===2?23:16):thumb?(textLines.length===1?16:textLines.length===2?12:9):(textLines.length===1?51:textLines.length===2?41:32);
+  const desired=facade?(textLines.length===1?39:textLines.length===2?23:16):thumb?(textLines.length===1?18:textLines.length===2?12:9):(textLines.length===1?68:textLines.length===2?41:32);
   const maxSize=hasLogo?desired*.78:desired;
   const size=Math.min(...textLines.map(line=>fit(line,maxSize,available)), h/(textLines.length+1.4));
   const step=size*1.16, secondary=!thumb&&!long&&lines.length===1;
   const showActivity=secondary&&!!data.activity.trim(), showPhone=secondary&&!facade&&!!data.phone.trim();
-  const y=h*.5-(textLines.length-1)*step/2+(showActivity?-size*.12:size*.29);
+  const y=(showActivity?h*.44:h*.5+size*.29)-(textLines.length-1)*step/2;
+  const lineWeight=Math.max(1,Math.min(3,h*.012));
+  const ornamentRadius=Math.min(h*.13,w*.024);
+  const activityRtl=/[\u0600-\u06ff]/u.test(data.activity);
+  const activityAnchor=center||hasLogo?"middle":activityRtl?"end":"start";
+  // Compositions remain deterministic, shared by the Studio and its server-side visual renderer.
+  // Neutral geometric ornaments, not trade-specific or regulated emblems.
+  const rosette=(cx:number)=>Array.from({length:16},(_,i)=>{
+    const angle=(i*Math.PI/8)-Math.PI/2, radius=i%2===0?ornamentRadius:ornamentRadius*.56;
+    return (i===0?"M":"L")+(cx+Math.cos(angle)*radius)+" "+(h*.5+Math.sin(angle)*radius);
+  }).join(" ")+" Z";
   const content=(
     <g data-studio-content="true" data-width={w} data-height={h}>
-      {template===1&&<><path d={'M'+(w*.37)+' '+(h*.79)+'Q'+w*.5+' '+h*.72+' '+w*.63+' '+h*.79} fill="none" stroke={palette.accent} strokeWidth={thumb?2.2:facade?3:5} strokeLinecap="round"/>{!facade&&<path d={'M'+w*.5+' '+h*.15+'V'+h*.24} stroke={palette.accent} strokeWidth={thumb?2.2:4}/>}</>}
-      {template===2&&<><path d={hasLogo?'M'+w*.305+' '+h*.17+'V'+h*.83:'M'+w*.34+' '+h*.79+'H'+w*.66} stroke={palette.accent} strokeWidth={thumb?2:facade?2.2:4}/>{hasLogo&&<><rect x={w*.045} y={h*.14} width={w*.22} height={h*.72} rx={thumb?3:4} fill="#fff9ef"/><image data-studio-logo="true" href={data.logo!} x={w*.055} y={h*.19} width={w*.20} height={h*.62} preserveAspectRatio="xMidYMid meet"/></>}</>}
-      {template===3&&<path d={'M'+w*.07+' '+h*.2+'V'+h*.82+'M'+w*.095+' '+h*.24+'V'+h*.77} stroke={palette.accent} strokeWidth={thumb?2:facade?2.2:5}/>}
-      {template===4&&<path d={'M'+w*.11+' '+h*.18+'H'+w*.89+'M'+w*.11+' '+h*.18+'V'+h*.31+'M'+w*.89+' '+h*.18+'V'+h*.31+'M'+w*.2+' '+h*.83+'H'+w*.8+'M'+w*.2+' '+h*.69+'V'+h*.83+'M'+w*.8+' '+h*.69+'V'+h*.83} stroke={palette.accent} strokeWidth={thumb?1.4:facade?1.5:3} fill="none"/>}
-      {textLines.map((line,i)=><text key={i} data-studio-name={long?"adapt":lines.length?"line":"placeholder"} x={x} y={y+i*step} textAnchor={center||hasLogo?"middle":"start"} direction={/[\u0600-\u06ff]/u.test(line)?"rtl":"ltr"} unicodeBidi="plaintext" fontFamily="Arial, Noto Sans Arabic, sans-serif" fontSize={size} fontWeight="700" fill={palette.lettering}>{line}</text>)}
-      {showActivity&&<text data-studio-secondary="activity" x={x} y={h*.67} textAnchor="middle" direction={/[\u0600-\u06ff]/u.test(data.activity)?"rtl":"ltr"} fontSize={fit(data.activity,facade?11:18,available)} fill={palette.lettering}>{data.activity}</text>}
-      {showPhone&&<text data-studio-secondary="phone" x={x} y={h*.91} textAnchor="middle" direction="ltr" fontSize={fit(data.phone,15,available)} fill={palette.lettering}>{data.phone}</text>}
+      <g data-studio-decoration={template} aria-hidden="true" fill="none" stroke={palette.accent} strokeWidth={lineWeight} strokeLinecap="round" strokeLinejoin="round">
+        {template===1&&<>
+          <path d={`M${w*.035} ${h*.16}V${h*.84}M${w*.965} ${h*.16}V${h*.84}`}/>
+          {!facade&&!long&&textLines.length===1&&<path d={`M${w*.5-ornamentRadius} ${h*.19}V${h*.145}Q${w*.5-ornamentRadius*.9} ${h*.10} ${w*.5} ${h*.055}Q${w*.5+ornamentRadius*.9} ${h*.10} ${w*.5+ornamentRadius} ${h*.145}V${h*.19}`}/>}
+          {!showPhone&&<path d={`M${w*.27} ${h*.85}H${w*.46}M${w*.54} ${h*.85}H${w*.73}M${w*.5} ${h*.81}l${h*.04} ${h*.04}l${-h*.04} ${h*.04}l${-h*.04} ${-h*.04}Z`}/>}
+        </>}
+        {template===2&&<>
+          {hasLogo?<path d={`M${w*.305} ${h*.17}V${h*.83}`}/>:<>
+            <path d={rosette(w*.05)}/><path d={rosette(w*.95)}/>
+            <path d={`M${w*.10} ${h*.09}H${w*.90}`} opacity=".72"/>
+            {!showPhone&&<path d={`M${w*.34} ${h*.85}H${w*.66}`}/>}
+          </>}
+        </>}
+        {template===3&&<>
+          <path d={`M${w*.035} ${h*.18}V${h*.82}M${w*.058} ${h*.27}V${h*.73}`} strokeWidth={lineWeight*1.45}/>
+          <path d={`M${w*.965} ${h*.18}V${h*.82}M${w*.942} ${h*.27}V${h*.73}`} opacity=".72"/>
+          {!showPhone&&<path d={`M${center?w*.30:w*.12} ${h*.85}H${center?w*.70:w*.39}`}/>}
+        </>}
+        {template===4&&<>
+          <path d={`M${w*.04} ${h*.22}V${h*.07}H${w*.14}M${w*.86} ${h*.07}H${w*.96}V${h*.22}M${w*.04} ${h*.78}V${h*.93}H${w*.075}M${w*.925} ${h*.93}H${w*.96}V${h*.78}`}/>
+          <path d={`M${w*.048} ${h*.28}V${h*.72}M${w*.952} ${h*.28}V${h*.72}`} strokeWidth={lineWeight*2.2}/>
+          {!showPhone&&<path d={`M${w*.19} ${h*.85}H${w*.81}`} strokeWidth={lineWeight*.8}/>}
+        </>}
+      </g>
+      {hasLogo&&<><rect x={w*.045} y={h*.14} width={w*.22} height={h*.72} rx={thumb?3:4} fill="#fff9ef"/><image data-studio-logo="true" href={data.logo!} x={w*.055} y={h*.19} width={w*.20} height={h*.62} preserveAspectRatio="xMidYMid meet"/></>}
+      {textLines.map((line,i)=><text key={i} data-studio-name={long?"adapt":lines.length?"line":"placeholder"} x={x} y={y+i*step} textAnchor={center||hasLogo?"middle":/[\u0600-\u06ff]/u.test(line)?"end":"start"} direction={/[\u0600-\u06ff]/u.test(line)?"rtl":"ltr"} unicodeBidi="plaintext" fontFamily={template===1&&!/[\u0600-\u06ff]/u.test(line)?"Georgia, Times New Roman, serif":"Arial, Noto Sans Arabic, sans-serif"} fontSize={size} fontWeight="700" fill={palette.lettering}>{line}</text>)}
+      {showActivity&&<text data-studio-secondary="activity" x={x} y={h*.72} textAnchor={activityAnchor} direction={activityRtl?"rtl":"ltr"} unicodeBidi="plaintext" fontFamily="Arial, Noto Sans Arabic, sans-serif" fontSize={fit(data.activity,facade?10:21,available)} fill={palette.lettering}>{data.activity}</text>}
+      {showPhone&&<text data-studio-secondary="phone" x={x} y={h*.91} textAnchor={center||hasLogo?"middle":"start"} direction="ltr" fontFamily="Arial, sans-serif" fontSize={fit(data.phone,15,available)} fill={palette.lettering}>{data.phone}</text>}
       {long&&<rect x="2" y="2" width={w-4} height={h-4} rx="3" fill="none" stroke="#ffcf65" strokeWidth={thumb?1.5:2} strokeDasharray="7 4"/>}
     </g>
   );
