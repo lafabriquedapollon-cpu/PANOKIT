@@ -27,7 +27,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/med-01-fue.yml apps/web/src/app/studio/studio-client.tsx apps/web/src/app/studio/studio-medical-models.ts apps/web/src/app/studio/studio-medical.tsx scripts/med-01-fue.mjs | LC_ALL=C sort)"
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-medical-models.ts)" = 7041397da677e90c85e2ddb0d49493219d540b0e
-          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-medical.tsx)" = 00450c1f1b11472970085589ce23cc67e56e1438
+          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-medical.tsx)" = cff46521e6e7bf600ad2c2dc1f419a4648b34399
           # Qualification of candidate only; original J10/J11 guards remain intact and must independently pass before any merge.
           git diff --exit-code "$base" HEAD -- scripts/ci-guard-01.sh .github/workflows/j10-d1a-security-lab.yml .github/workflows/j11-d1b-outbox-lab.yml scripts/dent-01-fue.mjs
       - run: pnpm install --frozen-lockfile
