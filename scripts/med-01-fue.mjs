@@ -40,6 +40,8 @@ try{
      const geometry=await preview.locator('[data-studio-name="line"],[data-studio-secondary="title"]').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,text:n.textContent}}));
      const fn=geometry.find(n=>n.text===fr),an=geometry.find(n=>n.text===ar);
      check(k+'/names',!!fn&&!!an,geometry);
+     if(model===models[1])check(k+'/central-name-prominence',!!fn&&!!an&&fn.w>=255&&an.w>=235,geometry);
+     if(model===models[3])check(k+'/bilingual-optical-balance',!!fn&&!!an&&an.w/fn.w>=0.8&&an.w/fn.w<=1.25,geometry);
      check(k+'/bounds',geometry.every(b=>b.x>=5&&b.y>=5&&b.x+b.w<=995&&b.y+b.h<=245),geometry);
      check(k+'/no-text-collision',geometry.every((a,i)=>geometry.slice(i+1).every(b=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<=1||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<=1)),geometry);
      const cx=n=>n.x+n.w/2,cy=n=>n.y+n.h/2;
@@ -48,6 +50,16 @@ try{
      check(k+'/gate',await page.locator('.studio-gate button').isDisabled()&&await page.locator('[data-medical-hold]').isVisible()&&await page.locator('#studio-price-review').count()===0);
      check(k+'/reflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
      const file=key+'-'+model+'-'+mode+'.png';await preview.screenshot({path:join(out,file),animations:'disabled'});report.captures.push(file);
+    }
+    // Exercise real browser geometry for wider identities, not only the reference fixture.
+    if(model===models[1]||model===models[3]){
+     const longFr='DR ALEXANDRE MAXIMILIEN',longAr='الدكتور عبد الرحمن محمد';
+     await page.locator('#studio-dental-fr').fill(longFr);await page.locator('#studio-dental-ar').fill(longAr);
+     await page.locator('.studio-views button').nth(0).click();
+     const wide=await preview.locator('[data-studio-name="line"],[data-studio-secondary="title"]').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,text:n.textContent}}));
+     check(key+'/'+model+'/wide-identity-bounds',wide.some(n=>n.text===longFr)&&wide.some(n=>n.text===longAr)&&wide.every(n=>n.x>=5&&n.y>=5&&n.x+n.w<=995&&n.y+n.h<=245),wide);
+     check(key+'/'+model+'/wide-identity-collision',wide.every((a,i)=>wide.slice(i+1).every(b=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<=1||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<=1)),wide);
+     await page.locator('#studio-dental-fr').fill(fr);await page.locator('#studio-dental-ar').fill(ar);
     }
     await page.locator('#studio-dental-ar').fill('');
     check(key+'/'+model+'/latin-only',await preview.locator('[data-studio-name="line"]').count()===1&&await preview.locator('[data-studio-name="line"]').textContent()===fr);
