@@ -254,7 +254,7 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
         {(night||marble)&&<rect x="-5" y="-5" width="1010" height="260" fill={glow} opacity={night?.85:.42} filter={url("halo")}/>}
         <path d="M0 250H1000L1014 278H14Z" fill={warm?"#563a22":"#132a43"}/>
         <path d="M0 251H1000" stroke={warm?"#d39a42":"#6399c4"} strokeWidth="3" opacity=".85"/>
-        {(night||marble)&&<path d="M0 251H1000" stroke={glow} strokeWidth="7" filter={url("glow")} opacity=".8"/>
+        {(night||marble)&&<path d="M0 251H1000" stroke={glow} strokeWidth="7" filter={url("glow")} opacity=".8"/>}
         <path d="M1000 0L1014 12V278L1000 250Z" fill={warm?"#45331e":"#15375d"}/>
         {[130,375,625,870].map(x=><g key={x}>
           <ellipse cx={x} cy="269" rx="12" ry="4.3" fill="#fff2ce" opacity={night?.98:.8}/>
