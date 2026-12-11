@@ -29,18 +29,22 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
   const gold = url("gold"), white = url("letter-white"), lime = url("lime");
   const latinFont = marble ? "Georgia, 'Times New Roman', serif" : "Arial, sans-serif";
   const panelFill = marble ? url("marble") : royal ? url("royal") : black ? url("black") : url("medical");
+  // Only the text-free surroundings of the approved mockup are raster assets.
+  // The full sign face, its identity, emblem and light effects remain live SVG.
+  const sceneSrc = `/visuals/studio/dent-d0${marble?1:royal?2:black?3:4}-scene.webp`;
+  const sceneTransform = "translate(25 128) scale(1.15 1.16)";
   const edge = warm ? "#d59b40" : "#93daff";
   const glow = warm ? "#ffba43" : "#a1e7ff";
 
   // Text is always live, editable, and measured in the same face coordinates as the layout.
   // Shadows/glows are decorative duplicates only; semantic/test markers belong to the foreground.
-  function lettering(value: string, x: number, y: number, max: number, width: number, kind: "name" | "title", color: string, opts: { lines?: string[]; leading?: number; dark?: boolean; italic?: boolean } = {}) {
+  function lettering(value: string, x: number, y: number, max: number, width: number, kind: "name" | "title", color: string, opts: { lines?: string[]; leading?: number; dark?: boolean; italic?: boolean; condensed?: boolean } = {}) {
     if (!value) return null;
     const rtl = isArabic(value), lines = opts.lines ?? [value], longest = lines.reduce((a,b)=>a.length>=b.length?a:b,"");
-    const size = fit(longest,max,width), leading = opts.leading ?? size*1.12;
-    const common = {x,y,textAnchor:"middle" as const,direction:rtl?"rtl" as const:"ltr" as const,unicodeBidi:"plaintext" as const,fontSize:size,fontFamily:rtl?"Arial, 'Noto Sans Arabic', sans-serif":latinFont,fontWeight:700,fontStyle:opts.italic&&!rtl?"italic" as const:"normal" as const};
+    const size = opts.condensed ? max : fit(longest,max,width), leading = opts.leading ?? size*1.12;
+    const common = {x,y,textAnchor:"middle" as const,direction:rtl?"rtl" as const:"ltr" as const,unicodeBidi:"plaintext" as const,fontSize:size,textLength:opts.condensed?width-10:undefined,lengthAdjust:opts.condensed?"spacingAndGlyphs" as const:undefined,fontFamily:rtl?"Arial, 'Noto Sans Arabic', sans-serif":latinFont,fontWeight:700,fontStyle:opts.italic&&!rtl?"italic" as const:"normal" as const};
     const words = lines.length===1 ? value : lines.map((line,i)=><tspan key={i} x={x} y={y+i*leading}>{line}</tspan>);
-    const depth=opts.dark?2:royal||medical?11:8;
+    const depth=opts.dark?2:flat?4:royal||medical?11:8;
     const shade=opts.dark?"#81ab08":marble?"#694318":black?"#603917":"#263f68";
     return <g>
       <g aria-hidden="true">
@@ -102,8 +106,8 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
         {line(40,end-8,98)}
         {lettering(fr,(34+end*.55)/2,190,73,end*.51-30,"name",gold)}
         <path d={`M${end*.55} 112V224`} stroke={gold} strokeWidth="2"/>
-        {lettering(AR_TITLE,end*.78,151,43,end*.39-12,"title","#754819")}
-        {lettering(ar,end*.78,215,47,end*.39-12,"name",gold)}
+        {lettering(AR_TITLE,end*.78,151,49,end*.39-12,"title","#754819")}
+        {lettering(ar,end*.78,215,53,end*.39-12,"name",gold)}
       </>:<>
         {lettering(fr?FR_TITLE:AR_TITLE,mid,86,fr?54:49,end-45,"title",gold)}
         {line(42,end-10,112)}
@@ -122,11 +126,11 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       <path d="M0 25 Q90 2 190 32 T410 21 T650 42 T1000 16 V0H0Z" fill="#92b7ff" opacity=".17" filter={url("reflection-blur")}/>
       <rect x="2" y="2" width="996" height="246" fill="none" stroke="#669af0" strokeOpacity=".65" strokeWidth="2"/>
       {both?<>
-        {lettering(FR_TITLE,mid,80,68,end-35,"title",white)}
+        {lettering(FR_TITLE,mid,86,82,end-35,"title",white,{condensed:true})}
         {lettering(fr,(34+end*.57)/2,189,82,end*.53-22,"name",white)}
         <path d={`M${end*.55} 138 Q${end*.73} 104 ${end-8} 111 Q${end*.73} 114 ${end*.55} 146Z`} fill={white}/>
-        {lettering(AR_TITLE,end*.78,175,37,end*.39-14,"title",white)}
-        {lettering(ar,end*.78,224,38,end*.39-14,"name",white)}
+        {lettering(AR_TITLE,end*.78,175,41,end*.39-14,"title",white)}
+        {lettering(ar,end*.78,224,41,end*.39-14,"name",white)}
       </>:<>
         {lettering(fr?FR_TITLE:AR_TITLE,mid,87,60,end-40,"title",white)}
         {lettering(fr||ar,mid,199,82,end-40,"name",white)}
@@ -150,10 +154,10 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       {both?<>
         {lettering(FR_TITLE,leftX,56,48,split-35,"title",white,{lines:["CHIRURGIEN-","DENTISTE"],leading:47,italic:true})}
         {line(31,split-25,128)}
-        {lettering(fr,leftX,197,53,split-35,"name",gold,{italic:true})}
+        {lettering(fr,leftX,197,59,split-35,"name",gold,{italic:true})}
         {lettering(AR_TITLE,rightX,96,54,split-35,"title",white)}
         {line(right+25,969,128)}
-        {lettering(ar,rightX,197,58,split-35,"name",gold)}
+        {lettering(ar,rightX,197,62,split-35,"name",gold)}
       </>:<>
         {lettering(fr?FR_TITLE:AR_TITLE,leftX,fr?55:95,41,split-35,"title",white,fr?{lines:["CHIRURGIEN-","DENTISTE"],leading:46,italic:true}:{})}
         {line(31,split-25,128)}
@@ -178,10 +182,10 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       <path d={`M${start} 237 H${start+area*.39} L${start+area*.54} 145 H1000`} stroke="#dcff9a" strokeWidth="2.2" fill="none"/>
       <path d={`M${start+area*.407} 245 L${start+area*.56} 153`} stroke="#07528b" strokeWidth="10" fill="none"/>
       {both?<>
-        {lettering(FR_TITLE,mid,77,63,area-28,"title",white)}
-        {lettering(fr,frX,156,68,area*.45-18,"name",white)}
-        {lettering(AR_TITLE,arX,185,34,area*.38-15,"title","#123d71",{dark:true})}
-        {lettering(ar,arX,229,36,area*.38-15,"name","#123d71",{dark:true})}
+        {lettering(FR_TITLE,mid,84,76,area-28,"title",white,{condensed:true})}
+        {lettering(fr,frX,166,68,area*.45-18,"name",white)}
+        {lettering(AR_TITLE,arX,182,37,area*.38-15,"title","#123d71",{dark:true})}
+        {lettering(ar,arX,230,39,area*.38-15,"name","#123d71",{dark:true})}
       </>:fr?<>
         {lettering(FR_TITLE,mid,66,49,area-34,"title",white)}
         {lettering(fr,start+area*.42,135,58,area*.7,"name",white)}
@@ -193,7 +197,7 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
     </g>;
   }
   const description = `${lang==="ar"?"معاينة توضيحية غير معتمدة":"Aperçu indicatif, non BAT"} — ${model}`;
-  return <svg className="studio-sign studio-dental-sign" data-dental-model={model} data-dental-view={thumb?"plat":view} role="img" aria-label={description} viewBox={thumb?"0 0 1000 250":flat?"0 0 1120 340":"45 0 1110 480"}>
+  return <svg className="studio-sign studio-dental-sign" data-dental-model={model} data-dental-view={thumb?"plat":view} role="img" aria-label={description} viewBox={thumb?"0 -20 1000 270":flat?"0 0 1120 340":"0 0 1200 620"}>
     <defs>
       <clipPath id={id("face")}><rect width={W} height={H}/></clipPath>
       <linearGradient id={id("gold")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff0ba"/><stop offset=".16" stopColor="#b27a24"/><stop offset=".39" stopColor="#f8d17a"/><stop offset=".56" stopColor="#b47b24"/><stop offset=".83" stopColor="#f2c664"/><stop offset="1" stopColor="#825014"/></linearGradient>
@@ -224,31 +228,12 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
     </defs>
     {!thumb&&flat&&<rect width="1120" height="340" fill="#f8f5ef"/>}
     {!thumb&&!flat&&<g aria-hidden="true">
-      <rect width="1200" height="520" fill={url("wall")}/>
-      {!marble&&<rect width="1200" height="520" fill="#aaa" filter={url("stone-grain")} opacity={night?.08:.13}/>}
-      {marble?<g>{Array.from({length:58},(_,i)=><rect key={i} x={i*20.8} width="17" height="520" fill={url("wood")}/>)}</g>:<g stroke={night?"#353437":"#a99c8e"} strokeWidth="1.3" opacity=".65">
-        {[45,113,181,249,317,385,453].map(y=><path key={y} d={`M0 ${y}H1200`}/>)}
-        {Array.from({length:10},(_,i)=><path key={i} d={`M${i*135} 0V520`}/>)}
-      </g>}
-      {black&&<rect x="48" y="54" width="1104" height="466" fill="#242327"/>}
-      <rect x="75" y="338" width="1050" height="182" fill="#25282a"/>
-      <rect x="88" y="353" width="1024" height="167" fill={url("interior-depth")}/>
-      <path d="M88 353H1112L880 395H320Z" fill={url("inside")}/>
-      <path d="M88 353L320 395V520H88Z M1112 353L880 395V520H1112Z" fill="#88735b" opacity=".55"/>
-      <path d="M320 395H880V520H320Z" fill={url("inside")}/>
-      <path d="M88 520L320 465H880L1112 520" fill="#bba488" opacity=".75"/>
-      {[360,420,480,540,600,660,720,780,840].map(x=><path key={x} d={`M${x} 396V466`} stroke="#7b5836" strokeWidth="5" opacity=".55"/>)}
-      <rect x="385" y="442" width="250" height="72" rx="3" fill="#e0cdb2"/><path d="M385 442H635L660 434H409Z" fill="#f8e9d0"/><path d="M397 446H626" stroke="#e9b86a" strokeWidth="3"/>
-      <rect x="757" y="454" width="120" height="50" rx="10" fill="#cebaa0"/><path d="M768 471H865" stroke="#9c886c" strokeWidth="2"/>
-      <path d="M92 369 Q600 322 1108 369 M160 390 Q600 340 1040 390" stroke="#ffe6bc" strokeWidth="4" fill="none" opacity=".86"/>
-      {[190,340,490,640,790,940,1050].map(x=><ellipse key={x} cx={x} cy="364" rx="8" ry="2.5" fill="#fff2cf"/>)}
-      <rect x="88" y="353" width="1024" height="167" fill={url("glass")} opacity={night?.23:.32}/>
-      {[90,320,600,880,1110].map(x=><rect key={x} x={x} y="345" width="9" height="175" fill="#292b2c"/>)}
-      <path d="M90 348H1110 M90 511H1110" stroke="#25272a" strokeWidth="10"/>
-      <path d="M90 365L272 510 M950 365L1110 490" stroke="#f4f5ef" strokeWidth="14" opacity=".12"/>
-      {night&&[190,430,770,1010].map(x=><ellipse key={x} cx={x} cy="382" rx="103" ry="64" fill={url("lamp")} opacity=".65"/>)}
+      <rect width="1200" height="620" fill={url("wall")}/>
+      <image data-dental-scene={model} href={sceneSrc} x="0" y="0" width="1200" height="620" preserveAspectRatio="none"/>
+      {night&&!black&&<rect width="1200" height="620" fill="#101b37" opacity=".32"/>}
+      {!night&&black&&<rect width="1200" height="620" fill="#e6d9c5" opacity=".14"/>}
     </g>}
-    {!thumb&&<g aria-hidden="true" transform={flat?"translate(60 45)":"translate(100 75)"}>
+    {!thumb&&<g aria-hidden="true" transform={flat?"translate(60 45)":sceneTransform}>
       {!flat&&<>
         <rect x="-7" y="-3" width="1016" height="270" fill="#161718" opacity=".46" filter={url("shadow")}/>
         {(night||marble)&&<rect x="-5" y="-5" width="1010" height="260" fill={glow} opacity={night?.85:.42} filter={url("halo")}/>}
@@ -263,7 +248,10 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       </>}
       <rect width="1000" height="250" fill={panelFill} stroke={edge} strokeWidth="1.4"/>
     </g>}
-    <g transform={thumb?undefined:flat?"translate(60 45)":"translate(100 75)"}>
+    <g transform={thumb?undefined:flat?"translate(60 45)":sceneTransform}>
+      {/* Raised decorative caps match the approved silhouette; not fabrication specifications. */}
+      {medical&&showMark&&<rect x="0" y="-20" width="218" height="20" fill={url("medical-logo")} stroke="#175aa0" strokeWidth="1"/>}
+      {black&&showMark&&<rect x="395" y="-12" width="210" height="12" fill={url("black-medallion")} stroke="#6b4b26" strokeWidth="1"/>}
       <g data-studio-content="true" data-width={W} data-height={H} clipPath={url("face")}>
         {marble?marbleComposition():royal?royalComposition():black?blackComposition():medicalComposition()}
         {night&&<rect x="1.5" y="1.5" width="997" height="247" fill="none" stroke={edge} strokeWidth="3.5" opacity=".72"/>}

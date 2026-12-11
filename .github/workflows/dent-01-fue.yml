@@ -25,7 +25,7 @@ jobs:
           base=11a743eb9532b8f2f84c521ff2f5c9864610da27
           git merge-base --is-ancestor "$base" HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/dent-01-fue.yml apps/web/src/app/studio/studio-client.tsx apps/web/src/app/studio/studio-dental-models.ts apps/web/src/app/studio/studio-dental.css apps/web/src/app/studio/studio-dental.tsx scripts/dent-01-fue.mjs | LC_ALL=C sort)"
+          test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/dent-01-fue.yml apps/web/public/visuals/studio/dent-d01-scene.webp apps/web/public/visuals/studio/dent-d02-scene.webp apps/web/public/visuals/studio/dent-d03-scene.webp apps/web/public/visuals/studio/dent-d04-scene.webp apps/web/src/app/studio/studio-client.tsx apps/web/src/app/studio/studio-dental-models.ts apps/web/src/app/studio/studio-dental.css apps/web/src/app/studio/studio-dental.tsx scripts/dent-01-fue.mjs | LC_ALL=C sort)"
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint

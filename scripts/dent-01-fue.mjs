@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { chromium } from '/tmp/panokit-playwright/node_modules/playwright/index.mjs';
 const origin='http://127.0.0.1:3000',out=process.env.DENT_EVIDENCE;
 assert.ok(out);mkdirSync(out,{recursive:true});
@@ -9,6 +10,13 @@ const report={head:process.env.GITHUB_SHA,checks:[],errors:[],captures:[]};
 const check=(id,pass,details)=>report.checks.push({id,pass:!!pass,details});
 const models=['DENT-D01-v1','DENT-D02-v1','DENT-D03-v1','DENT-D04-v1'];
 const layouts=['marble-editorial','royal-monumental','black-triptych','medical-asymmetric'];
+const sceneHashes=['ae3f071f344a1b9704ae1c2850c71c29bedca28d1fb7c66c9151b632c8b8a689','79fdfb5c65608842e1469b96167cd2f0f24016700208fddc06f16e48ef3a436e','7ca1a54381a8668644a3461fdcc76531bef497a90cd6fa75d821a93ac55ae01b','ab723953aa8bc93a16ab2f94c64d764645d6b49f5510cc34a33be85656690f15'];
+const sceneFiles=models.map((_,i)=>`/visuals/studio/dent-d0${i+1}-scene.webp`);
+for(const [i,scene] of sceneFiles.entries()){
+ const response=await fetch(origin+scene);
+ const bytes=Buffer.from(await response.arrayBuffer());
+ check(`scene-asset/${i+1}/integrity`,response.ok&&response.headers.get('content-type')?.includes('image/webp')&&createHash('sha256').update(bytes).digest('hex')===sceneHashes[i]);
+}
 const browser=await chromium.launch({headless:true});
 const fr='Dr NOUR TEST',ar='الدكتور نور';
 try{
@@ -27,10 +35,14 @@ try{
    for(const model of models){
     await page.locator(`[data-dental-choice="${model}"]`).click();
     const preview=page.locator('.studio-main-sign-scroll svg');
+    const scene=sceneFiles[models.indexOf(model)];
+    check(`${key}/${model}/scene-decodes`,await page.evaluate(async src=>{try{const image=new Image();image.src=src;await image.decode();return image.naturalWidth===1000&&image.naturalHeight===517;}catch{return false;}},scene));
     for(const [index,mode] of ['plat','jour','nuit'].entries()){
      await page.locator('.studio-views button').nth(index).click();
      const k=`${key}/${model}/${mode}`;
      check(`${k}/identity`,await preview.getAttribute('data-dental-model')===model&&await preview.getAttribute('data-dental-view')===mode);
+     const sceneLayer=preview.locator('[data-dental-scene]');
+     check(`${k}/scene-mode`,mode==='plat'?await sceneLayer.count()===0:await sceneLayer.count()===1&&await sceneLayer.getAttribute('href')===scene);
      check(`${k}/distinct-composition`,await preview.locator('[data-dental-layout]').count()===1&&await preview.locator('[data-dental-layout]').getAttribute('data-dental-layout')===layouts[models.indexOf(model)]);
      const geometry=await preview.locator('[data-studio-name="line"],[data-studio-secondary="title"]').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,text:n.textContent}}));
      check(`${k}/names`,geometry.some(n=>n.text===fr)&&geometry.some(n=>n.text===ar),geometry);
