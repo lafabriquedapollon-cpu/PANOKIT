@@ -53,6 +53,21 @@ try{
      check(`${k}/reflow`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
      const file=`${key}-${model}-${mode}.png`;await page.evaluate(()=>document.fonts.ready);await preview.screenshot({path:join(out,file),animations:'disabled'});report.captures.push(file);
     }
+    // Extra matched-identity evidence for direct comparison with the owner-approved mockup.
+    // The historical longer fixture and all 744 checks above remain unchanged.
+    if(lang==='fr'&&width===1440){
+     await page.locator('#studio-dental-fr').fill('DR NOUR');
+     for(const [index,mode] of ['plat','jour','nuit'].entries()){
+      await page.locator('.studio-views button').nth(index).click();
+      const k=`reference-${model}-${mode}`;
+      const geometry=await preview.locator('[data-studio-name="line"],[data-studio-secondary="title"]').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,text:n.textContent}}));
+      check(`${k}/names`,geometry.some(n=>n.text==='DR NOUR')&&geometry.some(n=>n.text===ar),geometry);
+      check(`${k}/bounds`,geometry.every(b=>b.x>=2&&b.y>=2&&b.x+b.w<=998&&b.y+b.h<=248),geometry);
+      check(`${k}/no-text-collision`,geometry.every((a,i)=>geometry.slice(i+1).every(b=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<=1||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<=1)),geometry);
+      const file=`${k}.png`;await page.evaluate(()=>document.fonts.ready);await preview.screenshot({path:join(out,file),animations:'disabled'});report.captures.push(file);
+     }
+     await page.locator('#studio-dental-fr').fill(fr);
+    }
    }
    await page.locator('#studio-dental-ar').fill('');await page.locator('.studio-views button').nth(0).click();
    check(`${key}/single-language`,await page.locator('.studio-main-sign-scroll [data-studio-name="line"]').count()===1);
@@ -73,4 +88,4 @@ try{
   }catch(e){report.errors.push({key,message:String(e)});}finally{await page.close();}
  }
 }finally{await browser.close();writeFileSync(join(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({checks:report.checks.length,passed:report.checks.filter(c=>c.pass).length,failed:report.checks.filter(c=>!c.pass),errors:report.errors,captures:report.captures.length}));}
-assert.equal(report.errors.length,0);assert.equal(report.checks.filter(c=>!c.pass).length,0);assert.equal(report.captures.length,78);
+assert.equal(report.errors.length,0);assert.equal(report.checks.filter(c=>!c.pass).length,0);assert.equal(report.captures.length,90);

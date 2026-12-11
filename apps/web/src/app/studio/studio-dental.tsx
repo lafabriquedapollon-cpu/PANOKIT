@@ -40,7 +40,7 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
     const size = fit(longest,max,width), leading = opts.leading ?? size*1.12;
     const common = {x,y,textAnchor:"middle" as const,direction:rtl?"rtl" as const:"ltr" as const,unicodeBidi:"plaintext" as const,fontSize:size,fontFamily:rtl?"Arial, 'Noto Sans Arabic', sans-serif":latinFont,fontWeight:700,fontStyle:opts.italic&&!rtl?"italic" as const:"normal" as const};
     const words = lines.length===1 ? value : lines.map((line,i)=><tspan key={i} x={x} y={y+i*leading}>{line}</tspan>);
-    const depth=opts.dark?2:royal||medical?9:6;
+    const depth=opts.dark?2:royal||medical?11:8;
     const shade=opts.dark?"#81ab08":marble?"#694318":black?"#603917":"#263f68";
     return <g>
       <g aria-hidden="true">
@@ -48,7 +48,7 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
         {!opts.dark&&<text {...common} transform="translate(3 6)" fill="#11151c" filter={url("shadow")} opacity={flat?.36:.65}>{words}</text>}
         {Array.from({length:depth},(_,i)=><text key={i} {...common} transform={`translate(${(depth-i)*.65} ${(depth-i)*.85})`} fill={shade} opacity={opts.dark?.35:1}>{words}</text>)}
       </g>
-      <text {...common} data-studio-name={kind==="name"?display.kind:undefined} data-studio-secondary={kind==="title"?"title":undefined} fill={color} stroke={opts.dark?"none":warm?"#e9bc70":"#f5faff"} strokeWidth={opts.dark?0:marble?.48:.42} paintOrder="stroke fill">{words}</text>
+      <text {...common} data-studio-name={kind==="name"?display.kind:undefined} data-studio-secondary={kind==="title"?"title":undefined} fill={color} stroke={opts.dark?"none":warm?"#e9bc70":"#f5faff"} strokeWidth={opts.dark?0:marble?.75:.65} paintOrder="stroke fill">{words}</text>
     </g>;
   }
   function line(x1:number,x2:number,y:number,color:string=gold){return <g aria-hidden="true">
@@ -94,7 +94,8 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
         <path d="M-5 232 L65 201 98 174 143 162 177 130 206 103 228 68 274 50 303 27 328 0 M177 130 L195 161 245 190 267 223 305 250 M228 68 L256 86 286 94 322 124 M552 250 L602 212 624 169 671 152 704 119 775 104 820 66 864 52 922 20 960 0 M671 152 L701 190 744 213 769 251" stroke="#9e7453" strokeWidth="1.35"/>
         <path d="M0 230 L67 204 100 177 145 165 180 132 210 105 232 71 277 54 307 30 332 0 M550 250 L605 216 628 172 675 156 708 123 779 108 824 70 869 56 927 24 965 0" stroke="#c9a17c" strokeWidth="3.1" opacity=".45"/>
       </g>
-      <rect width={W} height={H} fill={url("marble-light")} opacity=".38"/>
+      <rect width={W} height={H} fill="#927d6b" filter={url("mineral")} opacity=".29" aria-hidden="true"/>
+      <rect width={W} height={H} fill={url("marble-light")} opacity=".28"/>
       <rect x="2" y="2" width="996" height="246" rx="1" stroke={gold} fill="none" strokeWidth="2.4"/>
       {both?<>
         {lettering(FR_TITLE,mid,76,64,end-34,"title",gold)}
@@ -118,6 +119,7 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       <path d="M0 0H1000V41 Q697 75 0 53Z" fill={url("royal-reflection")} opacity=".65"/>
       <path d="M68 0H240L122 250H0Z M530 0H610L495 250H418Z" fill="#78a0eb" opacity=".065"/>
       <path d="M0 195 Q110 159 210 186 T430 192 Q530 161 613 175 T1000 155V250H0Z" fill={url("royal-reflection")} opacity=".17"/>
+      <path d="M0 25 Q90 2 190 32 T410 21 T650 42 T1000 16 V0H0Z" fill="#92b7ff" opacity=".17" filter={url("reflection-blur")}/>
       <rect x="2" y="2" width="996" height="246" fill="none" stroke="#669af0" strokeOpacity=".65" strokeWidth="2"/>
       {both?<>
         {lettering(FR_TITLE,mid,80,68,end-35,"title",white)}
@@ -140,7 +142,8 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       <rect x="7" y="7" width="986" height="236" fill="none" stroke="#342314" strokeWidth="11"/>
       <rect x="9" y="9" width="982" height="232" fill="none" stroke={gold} strokeWidth="3"/>
       {showMark&&<>
-        <rect x={split} y="12" width={right-split} height="226" fill={url("black-medallion")}/>
+        <rect x={split} y="0" width={right-split} height="250" fill={url("black-medallion")}/>
+        <rect x={split+2} y="2" width={right-split-4} height="246" fill="none" stroke="#6b4b26" strokeWidth="4"/>
         {night&&<path d={`M${split} 11V239 M${right} 11V239`} stroke="#fdb746" strokeWidth="9" filter={url("glow")}/>}
         <path d={`M${split} 11V239 M${right} 11V239`} stroke={gold} strokeWidth="3"/>
       </>}
@@ -166,6 +169,8 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       <rect width={W} height={H} fill={panelFill}/>
       {showMark&&<>
         <rect width="218" height="250" fill={url("medical-logo")}/>
+        <path d="M208 0H218V250H208Z" fill="#052d59" opacity=".7"/>
+        <path d="M3 1H210" stroke="#8fc4f4" strokeWidth="2" opacity=".7"/>
         {night&&<path d="M219 0V250" stroke="#99edff" strokeWidth="7" filter={url("glow")}/>}
         <path d="M219 0V250" stroke="#e2f6ff" strokeWidth="3"/>
       </>}
@@ -188,7 +193,7 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
     </g>;
   }
   const description = `${lang==="ar"?"معاينة توضيحية غير معتمدة":"Aperçu indicatif, non BAT"} — ${model}`;
-  return <svg className="studio-sign studio-dental-sign" data-dental-model={model} data-dental-view={thumb?"plat":view} role="img" aria-label={description} viewBox={thumb?"0 0 1000 250":flat?"0 0 1120 340":"0 0 1200 520"}>
+  return <svg className="studio-sign studio-dental-sign" data-dental-model={model} data-dental-view={thumb?"plat":view} role="img" aria-label={description} viewBox={thumb?"0 0 1000 250":flat?"0 0 1120 340":"45 0 1110 480"}>
     <defs>
       <clipPath id={id("face")}><rect width={W} height={H}/></clipPath>
       <linearGradient id={id("gold")} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff0ba"/><stop offset=".16" stopColor="#b27a24"/><stop offset=".39" stopColor="#f8d17a"/><stop offset=".56" stopColor="#b47b24"/><stop offset=".83" stopColor="#f2c664"/><stop offset="1" stopColor="#825014"/></linearGradient>
@@ -211,19 +216,33 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       <filter id={id("glow")} x="-40%" y="-60%" width="180%" height="220%"><feGaussianBlur stdDeviation="3.8"/></filter>
       <filter id={id("shadow")} x="-30%" y="-50%" width="160%" height="200%"><feGaussianBlur stdDeviation="1.8"/></filter>
       <filter id={id("halo")} x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="13"/></filter>
+      {/* Deterministic mineral and stone grain; no photographs, network calls or generated assets. */}
+      <filter id={id("mineral")} x="0%" y="0%" width="100%" height="100%"><feTurbulence type="turbulence" baseFrequency=".012 .045" numOctaves="4" seed="17"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope=".64" intercept=".25"/><feFuncG type="linear" slope=".58" intercept=".26"/><feFuncB type="linear" slope=".53" intercept=".27"/></feComponentTransfer></filter>
+      <filter id={id("stone-grain")} x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".47" numOctaves="3" seed="23"/><feColorMatrix type="saturate" values="0"/></filter>
+      <filter id={id("reflection-blur")} x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+      <linearGradient id={id("interior-depth")} x1="0" y1="0" x2="0" y2="1"><stop stopColor={night?"#513824":"#8b7962"}/><stop offset=".58" stopColor={night?"#d5a76a":"#d8c5a7"}/><stop offset="1" stopColor={night?"#543c2b":"#a28f75"}/></linearGradient>
     </defs>
     {!thumb&&flat&&<rect width="1120" height="340" fill="#f8f5ef"/>}
     {!thumb&&!flat&&<g aria-hidden="true">
       <rect width="1200" height="520" fill={url("wall")}/>
+      {!marble&&<rect width="1200" height="520" fill="#aaa" filter={url("stone-grain")} opacity={night?.08:.13}/>}
       {marble?<g>{Array.from({length:58},(_,i)=><rect key={i} x={i*20.8} width="17" height="520" fill={url("wood")}/>)}</g>:<g stroke={night?"#353437":"#a99c8e"} strokeWidth="1.3" opacity=".65">
         {[45,113,181,249,317,385,453].map(y=><path key={y} d={`M0 ${y}H1200`}/>)}
         {Array.from({length:10},(_,i)=><path key={i} d={`M${i*135} 0V520`}/>)}
       </g>}
       {black&&<rect x="48" y="54" width="1104" height="466" fill="#242327"/>}
       <rect x="75" y="338" width="1050" height="182" fill="#25282a"/>
-      <rect x="88" y="353" width="1024" height="167" fill={url("inside")}/>
-      <path d="M92 392 Q600 321 1108 392 M140 423 Q600 359 1060 423" stroke="#ffe6bc" strokeWidth="5" fill="none" opacity=".8"/>
-      <rect x="88" y="353" width="1024" height="167" fill={url("glass")} opacity=".48"/>
+      <rect x="88" y="353" width="1024" height="167" fill={url("interior-depth")}/>
+      <path d="M88 353H1112L880 395H320Z" fill={url("inside")}/>
+      <path d="M88 353L320 395V520H88Z M1112 353L880 395V520H1112Z" fill="#88735b" opacity=".55"/>
+      <path d="M320 395H880V520H320Z" fill={url("inside")}/>
+      <path d="M88 520L320 465H880L1112 520" fill="#bba488" opacity=".75"/>
+      {[360,420,480,540,600,660,720,780,840].map(x=><path key={x} d={`M${x} 396V466`} stroke="#7b5836" strokeWidth="5" opacity=".55"/>)}
+      <rect x="385" y="442" width="250" height="72" rx="3" fill="#e0cdb2"/><path d="M385 442H635L660 434H409Z" fill="#f8e9d0"/><path d="M397 446H626" stroke="#e9b86a" strokeWidth="3"/>
+      <rect x="757" y="454" width="120" height="50" rx="10" fill="#cebaa0"/><path d="M768 471H865" stroke="#9c886c" strokeWidth="2"/>
+      <path d="M92 369 Q600 322 1108 369 M160 390 Q600 340 1040 390" stroke="#ffe6bc" strokeWidth="4" fill="none" opacity=".86"/>
+      {[190,340,490,640,790,940,1050].map(x=><ellipse key={x} cx={x} cy="364" rx="8" ry="2.5" fill="#fff2cf"/>)}
+      <rect x="88" y="353" width="1024" height="167" fill={url("glass")} opacity={night?.23:.32}/>
       {[90,320,600,880,1110].map(x=><rect key={x} x={x} y="345" width="9" height="175" fill="#292b2c"/>)}
       <path d="M90 348H1110 M90 511H1110" stroke="#25272a" strokeWidth="10"/>
       <path d="M90 365L272 510 M950 365L1110 490" stroke="#f4f5ef" strokeWidth="14" opacity=".12"/>
@@ -233,9 +252,14 @@ export function DentalSign({ model, data, view, lang, thumb = false }: { model: 
       {!flat&&<>
         <rect x="-7" y="-3" width="1016" height="270" fill="#161718" opacity=".46" filter={url("shadow")}/>
         {(night||marble)&&<rect x="-5" y="-5" width="1010" height="260" fill={glow} opacity={night?.85:.42} filter={url("halo")}/>}
-        <path d="M0 250H1000L1011 265H10Z" fill={warm?"#563a22":"#132a43"}/>
-        <path d="M1000 0L1011 12V265L1000 250Z" fill={warm?"#45331e":"#15375d"}/>
-        {[130,375,625,870].map(x=><ellipse key={x} cx={x} cy="258" rx="9" ry="3.3" fill="#fff2ce" opacity={night?.95:.65}/>)}
+        <path d="M0 250H1000L1014 278H14Z" fill={warm?"#563a22":"#132a43"}/>
+        <path d="M0 251H1000" stroke={warm?"#d39a42":"#6399c4"} strokeWidth="3" opacity=".85"/>
+        {(night||marble)&&<path d="M0 251H1000" stroke={glow} strokeWidth="7" filter={url("glow")} opacity=".8"/>
+        <path d="M1000 0L1014 12V278L1000 250Z" fill={warm?"#45331e":"#15375d"}/>
+        {[130,375,625,870].map(x=><g key={x}>
+          <ellipse cx={x} cy="269" rx="12" ry="4.3" fill="#fff2ce" opacity={night?.98:.8}/>
+          <path d={`M${x-8} 273 L${x-68} 326 H${x+68} L${x+8} 273Z`} fill="#ffd59a" filter={url("reflection-blur")} opacity={night?.22:.12}/>
+        </g>)}
       </>}
       <rect width="1000" height="250" fill={panelFill} stroke={edge} strokeWidth="1.4"/>
     </g>}
