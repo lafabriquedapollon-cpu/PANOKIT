@@ -59,7 +59,7 @@ try{
  const makePort=(failReceipt=false)=>createIndustrialPgDraftPort({async connect(){
   const c=await connect('postgres',pw);
   return {query(sql,args){if(failReceipt&&sql.startsWith('insert into '+ns+'industrial_receipts'))return c.query(sql,[...args.slice(0,3),'INVALID',args[4]]);return c.query(sql,args);},async release(){await c.end();clients.splice(clients.indexOf(c),1);}};
- }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?actor:null;}});
+ }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?actor:null;},async checkVerifiedActor(_tx,who){return who===actor;}});
  const command=(sequence,id,label)=>JSON.stringify({commandId:id,formatId:format,expectedSequence:sequence,action:'edit',draft:{legacy:{labelFr:label}}});
  const first=command(0,'TEST_DRAFT_PG_0001','TEST_ONLY');
  const count=async(table)=>Number(await scalar(admin,'select count(*) from '+ns+table));
@@ -98,7 +98,7 @@ try{
  await admin.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'contributor',ARRAY['replace_technical','replace_commercial','replace_evidence']),($1,$3,'contributor',ARRAY['replace_technical'])",[scopeFormat,actor,technicalActor]);
  const sectionPort=(who)=>createIndustrialPgDraftPort({async connect(){
   const c=await connect('postgres',pw);return {query:(sql,args)=>c.query(sql,args),async release(){await c.end();clients.splice(clients.indexOf(c),1);}};
- }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?who:null;}});
+ }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?who:null;},async checkVerifiedActor(_tx,verified){return verified===who;}});
  const scoped=(sequence,id,draft,action='edit_technical',formatId=scopeFormat)=>JSON.stringify({commandId:id,formatId,expectedSequence:sequence,action,draft});
  const old={legacy:{labelFr:'TEST_OLD',widthMm:100,evidence:[{kind:'dimensions',privateRef:'TEST_ONLY',sha256:'a'.repeat(64)}]},details:{commercial:{factoryCostMinor:123,currency:'MAD'},dimensions:{massG:12}}};
  const latest=async()=>scalar(admin,'select draft from '+ns+'industrial_revisions where format_id=$1 order by revision desc limit 1',[scopeFormat]);
@@ -176,7 +176,7 @@ try{
  const verifiedFixture={async verify(_tx,_doc,b){return {...b,verified:true,proofRef:'TEST_ONLY_PROOF'};}};
  const reviewPort=(who,proof,failReceipt=false)=>createIndustrialPgDraftPort({async connect(){
   const c=await connect('postgres',pw);return {query(sql,args){if(failReceipt&&sql.startsWith('insert into '+ns+'industrial_receipts'))return c.query(sql,[...args.slice(0,3),'INVALID',args[4]]);return c.query(sql,args);},async release(){await c.end();clients.splice(clients.indexOf(c),1);}};
- }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?who:null;}},proof);
+ }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?who:null;},async checkVerifiedActor(_tx,verified){return verified===who;}},proof);
  const bRow=(await admin.query('select legacy_digest as "legacyDigest",digest from '+ns+'industrial_events where format_id=$1 and sequence=3',[validationFormat])).rows[0];
  const binding={formatId:validationFormat,revision:2,...bRow},decisionBinding={revision:2,...bRow};
  const reviewRaw=(sequence,id,decision='positive',reason,b=binding)=>JSON.stringify({commandId:id,formatId:validationFormat,expectedSequence:sequence,action:'review',binding:b,decision,...(reason===undefined?{}:{reason})});
@@ -280,7 +280,7 @@ try{
  await admin.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'contributor',ARRAY['read_summary','read_technical','read_history'])",[validationFormat,dashboardReader]);
  const dashboardRead=createIndustrialPgAdminReadPort({async connect(){
   const c=await connect('postgres',pw);return {query:(sql,args)=>c.query(sql,args),async release(){await c.end();clients.splice(clients.indexOf(c),1);}};
- }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?dashboardReader:null;}});
+ }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?dashboardReader:null;},async checkVerifiedActor(_tx,who){return who===dashboardReader;}});
  const filter={limit:20,cursor:null,query:'',state:null};
  let readPassed=0;
  async function readTest(name,fn){await fn();readPassed++;console.log('READ01 '+JSON.stringify({name,status:'PASS'}));}
@@ -310,6 +310,79 @@ try{
   assert.deepEqual(await dashboardRead.list('TEST_ONLY',filter),{ok:true,value:{items:[],nextCursor:null}});
  });
  assert.equal(readPassed,4);console.log('READ01_RESULT '+JSON.stringify({passed:readPassed,failed:0,notRun:0}));
+ // AUTH01: contract qualification only. Synthetic rows in the same disposable PG17 process.
+ const {createIndustrialTransactionSession,createIndustrialTransactionEvidence}=req(join(process.env.J03_PORT,'../industrial-transaction-security.js'));
+ const authSession='00000000-0000-4000-8000-000000000201',issuer='https://test-only.supabase.co/auth/v1';
+ await admin.query('create table '+ns+'auth01_fixture (session_id uuid primary key,user_id uuid not null,active boolean not null,user_active boolean not null,aal text not null,deadline_ms bigint not null)');
+ const now=()=>Math.floor(Date.now()/1000);
+ await admin.query('insert into '+ns+'auth01_fixture values($1,$2,true,true,$3,$4)',[authSession,actor,'aal1',Date.now()+600000]);
+ const claims={iss:issuer,aud:'authenticated',role:'authenticated',is_anonymous:false,sub:actor,session_id:authSession,aal:'aal1',iat:now()-5,exp:now()+600};
+ const token='Bearer TEST_ONLY.payload.signature';
+ const verifier={async verifyAccessToken(){return {...claims};}},readerFixture={async getUser(){return {data:{user:{id:actor}},error:null};}};
+ const source={async lockCurrent(tx,userId,sessionId){
+  const r=await tx.query('select session_id::text as "sessionId",user_id::text as "userId",active as "sessionActive",user_active as "userActive",aal,extract(epoch from clock_timestamp())*1000 as "nowMs",deadline_ms as "validUntilMs" from '+ns+'auth01_fixture where user_id=$1 and session_id=$2 for share',[userId,sessionId]);
+  if(r.rows.length!==1)return null;
+  const row=r.rows[0];return {...row,nowMs:Math.floor(Number(row.nowMs)),validUntilMs:Number(row.validUntilMs)};
+ }};
+ const authPool={async connect(){const c=await connect('postgres',pw);return {query:(sql,args)=>c.query(sql,args),async release(){await c.end();clients.splice(clients.indexOf(c),1);}};}};
+ const sessionGate=(s=source,v=verifier,r=readerFixture)=>createIndustrialTransactionSession(issuer,v,r,s);
+ let authPassed=0;
+ async function authTest(name,fn){await fn();authPassed++;console.log('AUTH01 '+JSON.stringify({name,status:'PASS'}));}
+ await authTest('signed recognition alone, wrong session/identity, expired policy and malformed bearer deny',async()=>{
+  const tx=await authPool.connect();await tx.query('BEGIN');
+  try{
+   assert.equal(await sessionGate({async lockCurrent(){return null;}}).lockVerifiedActor(tx,token),null);
+   assert.equal(await sessionGate(source,{async verifyAccessToken(){return {...claims,session_id:'00000000-0000-4000-8000-000000000202'};}}).lockVerifiedActor(tx,token),null);
+   assert.equal(await sessionGate(source,verifier,{async getUser(){return {data:{user:{id:technicalActor}},error:null};}}).lockVerifiedActor(tx,token),null);
+   assert.equal(await sessionGate(source,{async verifyAccessToken(){return {...claims,exp:now()-1};}}).lockVerifiedActor(tx,token),null);
+   assert.equal(await sessionGate().lockVerifiedActor(tx,{actorId:actor}),null);
+   assert.equal(await sessionGate({async lockCurrent(){return {userId:actor,sessionId:authSession,userActive:true,sessionActive:true,aal:'aal1',nowMs:Date.now(),validUntilMs:Date.now()-1};}}).lockVerifiedActor(tx,token),null);
+  }finally{await tx.query('ROLLBACK');await tx.release(false);}
+ });
+ await authTest('session row locked on same transaction; revocation cannot interleave',async()=>{
+  const tx=await authPool.connect();const g=sessionGate();await tx.query('BEGIN');
+  try{
+   assert.equal(await g.lockVerifiedActor(tx,token),actor);
+   const other=await authPool.connect();await other.query('BEGIN');
+   try{await assert.rejects(()=>other.query('select * from '+ns+'auth01_fixture where session_id=$1 for update nowait',[authSession]),e=>e?.code==='55P03');}
+   finally{await other.query('ROLLBACK');await other.release(false);}
+   assert.equal(await g.checkVerifiedActor(tx,actor),true);await tx.query('COMMIT');
+  }finally{await tx.release(false);}
+  await admin.query('update '+ns+'auth01_fixture set active=false where session_id=$1',[authSession]);
+  const t=await authPool.connect();await t.query('BEGIN');try{assert.equal(await sessionGate().lockVerifiedActor(t,token),null);}finally{await t.query('ROLLBACK');await t.release(false);}
+  await admin.query('update '+ns+'auth01_fixture set active=true where session_id=$1',[authSession]);
+ });
+ await authTest('expired at decision rolls back actual write and rejects historical replay',async()=>{
+  let calls=0;const expiring={async lockCurrent(tx,u,s){const r=await source.lockCurrent(tx,u,s);calls++;return calls===2?{...r,validUntilMs:r.nowMs}:r;}};
+  const raw=JSON.stringify({commandId:'AUTH01_EDIT_TEST01',formatId:validationFormat,expectedSequence:13,action:'edit',draft:{}});
+  // A submitted dossier cannot edit. Use an already authorized submitter's historical receipt for replay.
+  const replay=submit(12,'LIFECYCLE_SUB_002');
+  const gate=createIndustrialPgDraftPort(authPool,sessionGate(expiring));
+  assert.deepEqual(await gate.execute(token,replay),{ok:false,reason:'denied'});
+  assert.equal(calls,2);
+  const authFormat='test-auth-pg';
+  await admin.query('insert into '+ns+'industrial_dossiers(format_id) values($1)',[authFormat]);
+  await admin.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'contributor',ARRAY['replace_technical','replace_commercial','replace_evidence'])",[authFormat,actor]);
+  calls=0;
+  const edit=JSON.stringify({...JSON.parse(raw),formatId:authFormat,expectedSequence:0});
+  assert.deepEqual(await gate.execute(token,edit),{ok:false,reason:'denied'});assert.equal(calls,2);
+  assert.equal(await scalar(admin,'select sequence from '+ns+'industrial_dossiers where format_id=$1',[authFormat]),0);
+  assert.equal(Number(await scalar(admin,'select count(*) from '+ns+'industrial_receipts where format_id=$1',[authFormat])),0);
+ });
+ await authTest('evidence requires exact verified private object set and bound proof',async()=>{
+  const document=completeFixture(validationFormat,4);
+  const {parseIndustrialV2,industrialV2Digest}=req(join(process.env.J03_PORT,'../industrial-contract-v2.js'));
+  const doc=parseIndustrialV2(document);assert(doc);
+  const b={formatId:validationFormat,revision:4,legacyDigest:industrialDigest(doc.legacy),digest:industrialV2Digest(doc)};
+  const attestation={...b,proofRef:'TEST_ONLY_AUTH_PROOF',verified:true,entries:doc.legacy.evidence.map((e,i)=>({...e,version:'TEST_VERSION_'+i,verified:true,active:true}))};
+  const tx=await authPool.connect();await tx.query('BEGIN');
+  try{
+   const verify=async x=>createIndustrialTransactionEvidence({async lockVerifiedSet(){return x;}}).verify(tx,doc,b);
+   const {entries,...proof}=attestation;assert.deepEqual(await verify(attestation),proof);
+   for(const bad of [null,{...attestation,digest:'0'.repeat(64)},{...attestation,entries:entries.slice(1)},{...attestation,entries:entries.map((e,i)=>i?e:{...e,sha256:'0'.repeat(64)})},{...attestation,entries:entries.map((e,i)=>i?e:{...e,active:false})}])assert.equal(await verify(bad),null);
+  }finally{await tx.query('ROLLBACK');await tx.release(false);}
+ });
+ assert.equal(authPassed,4);console.log('AUTH01_RESULT '+JSON.stringify({passed:authPassed,failed:0,notRun:0}));
 
 
 }finally{for(const c of clients)await c.end();if(started||attempted){if(started)await pg.stop();}rmSync(dir,{recursive:true,force:true});assert(!started||attempted);console.log('J03_C_CLEANUP PASS')}

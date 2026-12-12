@@ -17,16 +17,16 @@ export interface SupabaseFreshUserReader {
  * exists in auth.sessions, and neither method verifies PANOKIT pricing ACL.
  * The caller must NOT grant access based on this result.
  */
-export async function verifyReadOnlyAuthServiceRecognition(
+export async function recognizeVerifiedSession(
   token: string,
   expectedIssuer: string,
   verifier: SupabaseTokenVerifier,
   userReader: SupabaseFreshUserReader,
   nowSeconds: number = Math.floor(Date.now() / 1000),
-): Promise<"auth_service_recognized_not_authorized" | "rejected"> {
+): Promise<Readonly<{userId:string;sessionId:string;aal:string;expiresAt:number}> | null> {
   if (!token || typeof token !== "string" || token.length > 8192 ||
     !/^https:\/\/[a-z0-9-]+\.supabase\.co\/auth\/v1$/.test(expectedIssuer)) {
-    return "rejected";
+    return null;
   }
   try {
     const claims = await verifier.verifyAccessToken(token);
@@ -41,16 +41,25 @@ export async function verifyReadOnlyAuthServiceRecognition(
       claims.iat >= claims.exp ||
       (claims.nbf !== undefined &&
         (!Number.isSafeInteger(claims.nbf) || claims.nbf > nowSeconds + 30))) {
-      return "rejected";
+      return null;
     }
     // Explicit supplied token; never uses an implicit browser/local session.
     const {data, error} = await userReader.getUser(token);
     if (error || !data || !data.user || data.user.id !== claims.sub) {
-      return "rejected";
+      return null;
     }
-    return "auth_service_recognized_not_authorized";
+    return Object.freeze({userId:claims.sub,sessionId:claims.session_id,aal:claims.aal,expiresAt:claims.exp});
   } catch {
     // No logs or diagnostics may contain a JWT or customer information.
-    return "rejected";
+    return null;
   }
+}
+
+/** Compatibility: recognition is NOT a current session or authorization decision. */
+export async function verifyReadOnlyAuthServiceRecognition(
+ token:string,expectedIssuer:string,verifier:SupabaseTokenVerifier,userReader:SupabaseFreshUserReader,
+ nowSeconds:number=Math.floor(Date.now()/1000),
+):Promise<"auth_service_recognized_not_authorized"|"rejected">{
+ return await recognizeVerifiedSession(token,expectedIssuer,verifier,userReader,nowSeconds)
+  ?"auth_service_recognized_not_authorized":"rejected";
 }

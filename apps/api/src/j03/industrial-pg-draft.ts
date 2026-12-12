@@ -15,6 +15,8 @@ export interface IndustrialDraftConnection {
 export interface IndustrialDraftPool {connect():Promise<IndustrialDraftConnection>}
 export interface IndustrialDraftSession {
  lockVerifiedActor(tx:IndustrialDraftConnection,credential:unknown):Promise<unknown>;
+ /** Recheck on the same connection immediately before the commit decision. */
+ checkVerifiedActor(tx:IndustrialDraftConnection,actor:string):Promise<boolean>;
 }
 /** Trusted evidence port, not a runtime provider. Must independently verify exact
  * private evidence and fence its validity until commit. Missing port denies approval. */
@@ -56,6 +58,7 @@ export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:Ind
    if(prior.rows.length===1){
     const r=prior.rows[0];if(r.fingerprint!==fingerprint)return await abort('conflict');
     if(r.actor!==actor||r.state!==target||r.sequence!==expected+1||!bounded(r.sequence,1,4096)||!bounded(r.revision,1,1024)||r.revision>r.sequence)throw Error('invalid receipt');
+    if(!await session.checkVerifiedActor(tx,actor))return await abort('denied');
     await tx.query('COMMIT');return receipt(format,r.sequence,r.revision,true,target);
    }
    const {sequence,revision,state}=dossiers.rows[0];
@@ -103,6 +106,7 @@ export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:Ind
     if(review)requireOne((await tx.query('insert into '+ns+'industrial_reviews(format_id,revision,controller,event_sequence,legacy_digest,digest,decision,reason) values($1,$2,$3,$4,$5,$6,$7,$8) returning review_id',[format,revision,actor,next,b.legacyDigest,b.digest,review.decision,review.reason])).rows);
     requireOne((await tx.query('update '+ns+'industrial_dossiers set sequence=$2,state=$3 where format_id=$1 and sequence=$4 returning sequence',[format,next,target,expected])).rows);
     requireOne((await tx.query('insert into '+ns+'industrial_receipts(actor_id,format_id,command_id,fingerprint,event_sequence) values($1,$2,$3,$4,$5) returning event_sequence',[actor,format,cmd.commandId,fingerprint,next])).rows);
+    if(!await session.checkVerifiedActor(tx,actor))return await abort('denied');
     await tx.query('COMMIT');return receipt(format,next,revision,false,target);
    }
    if(submitting){
@@ -115,6 +119,7 @@ export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:Ind
     requireOne((await tx.query('insert into '+ns+"industrial_events(format_id,sequence,revision,state,actor_id,legacy_digest,digest) values($1,$2,$3,'submitted',$4,$5,$6) returning sequence",[format,next,revision,actor,binding.legacyDigest,binding.digest])).rows);
     requireOne((await tx.query('update '+ns+"industrial_dossiers set sequence=$2,state='submitted' where format_id=$1 and sequence=$3 returning sequence",[format,next,expected])).rows);
     requireOne((await tx.query('insert into '+ns+'industrial_receipts(actor_id,format_id,command_id,fingerprint,event_sequence) values($1,$2,$3,$4,$5) returning event_sequence',[actor,format,cmd.commandId,fingerprint,next])).rows);
+    if(!await session.checkVerifiedActor(tx,actor))return await abort('denied');
     await tx.query('COMMIT');return receipt(format,next,revision,false,'submitted');
    }
    if(revision>=1024)return await abort('unavailable');
@@ -132,7 +137,8 @@ export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:Ind
    requireOne((await tx.query('insert into '+ns+"industrial_events(format_id,sequence,revision,state,actor_id) values($1,$2,$3,'draft',$4) returning sequence",[format,next,rev,actor])).rows);
    requireOne((await tx.query('update '+ns+"industrial_dossiers set sequence=$2,revision=$3,state='draft' where format_id=$1 and sequence=$4 returning sequence",[format,next,rev,expected])).rows);
    requireOne((await tx.query('insert into '+ns+'industrial_receipts(actor_id,format_id,command_id,fingerprint,event_sequence) values($1,$2,$3,$4,$5) returning event_sequence',[actor,format,cmd.commandId,fingerprint,next])).rows);
-   await tx.query('COMMIT');return receipt(format,next,rev,false);
+   if(!await session.checkVerifiedActor(tx,actor))return await abort('denied');
+    await tx.query('COMMIT');return receipt(format,next,rev,false);
   }catch{
    destroy=true;if(tx){try{await tx.query('ROLLBACK');}catch{/* uncertain outcome; no retry */}}
    return error('unavailable');
@@ -156,6 +162,7 @@ export function createIndustrialPgAdminReadPort(pool:IndustrialDraftPool,session
    tx=await pool.connect();await tx.query('BEGIN');
    const actor=await session.lockVerifiedActor(tx,credential);
    const result=uuid(actor)?await fn(tx,actor):readError('denied');
+   if(result.ok&&(!uuid(actor)||!await session.checkVerifiedActor(tx,actor))){await tx.query('ROLLBACK');return readError('denied');}
    await tx.query(result.ok?'COMMIT':'ROLLBACK');return result;
   }catch{destroy=true;if(tx){try{await tx.query('ROLLBACK');}catch{/* fail closed */}}return readError('unavailable');}
   finally{if(tx){try{await tx.release(destroy);}catch{/* no retries */}}}
