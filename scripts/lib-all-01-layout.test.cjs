@@ -124,3 +124,18 @@ test('R8: EXP-03 enlarges names only when side fields do not need their reserved
  assert.ok(Number(open[0].props.fontSize)>Number(occupied[0].props.fontSize));
  assert.ok(Number(open[1].props.fontSize)>Number(occupied[1].props.fontSize));
 });
+
+test('R9: AUT-03/04 activity preserves every character when using a vacant two-line zone',()=>{
+ for(const model of ['LIB-AUT-03','LIB-AUT-04'])for(const lang of ['fr','ar']){
+  const data={...blank,fr:'AMINE TEST',ar:'أمين اختبار',activityFr:'ACTIVITE TEST',activityAr:'نشاط تجريبي'};
+  const value=lang==='fr'?data.activityFr:data.activityAr;
+  const activities=f=>walk(f.nodes).filter(n=>n.props['data-studio-secondary']==='activity');
+  const open=activities(liberalFace(model,data,lang));
+  const occupied=activities(liberalFace(model,{...data,detail:'MENTION TEST'},lang));
+  assert.equal(open.map(n=>n.text).join(''),value);
+  assert.equal(occupied.length,1);
+  assert.equal(occupied[0].text,value);
+  assert.ok(open.length>=1&&open.length<=2,model);
+  if(lang==='fr')assert.equal(open.length,2,model);
+ }
+});

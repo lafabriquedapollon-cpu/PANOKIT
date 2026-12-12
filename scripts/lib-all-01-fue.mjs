@@ -11,6 +11,32 @@ const check=(id,pass,details)=>report.checks.push({id,pass:!!pass,details});
 const browser=await chromium.launch({headless:true});
 const professions=['PHA','KIN','AVO','NOT','ARC','EXP','CON','AUT'];
 const fr='AMINE TEST',ar='أمين اختبار';
+const mediumFr='EXEMPLE ALPHA TEST',mediumAr='اسم تجريبي للاختبار';
+const fieldValue=id=>id.endsWith('phone')?'0600000000':id.endsWith('email')?'test@example.invalid':id.endsWith('website')?'example.invalid':id.endsWith('detail2')?'DETAIL BIS':'MENTION TEST';
+// Measure all visible text and uploaded raster in the actual sign coordinate system,
+// including nested fallback-logo transforms; CSS heights are retained as diagnostics.
+async function premiumGeometry(preview){
+ return preview.evaluate(svg=>{
+  const content=svg.querySelector('[data-studio-content="true"]');
+  if(!content||!content.getCTM())throw Error('Missing Studio content geometry');
+  const inverse=content.getCTM().inverse();
+  return [...content.querySelectorAll('text,[data-studio-logo]')].map(n=>{
+   const b=n.getBBox(),m=inverse.multiply(n.getCTM());
+   const points=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],[b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(m));
+   const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+   return {x:Math.min(...xs),y:Math.min(...ys),w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys),text:n.textContent,name:n.getAttribute('data-studio-name'),field:n.getAttribute('data-studio-secondary'),logo:n.hasAttribute('data-studio-logo'),cssHeight:n.getBoundingClientRect().height};
+  });
+ });
+}
+function assessPremium(k,g,withLogo){
+ const names=g.filter(n=>n.name==='line');
+ check(k+'/medium-full-names',names.some(n=>n.text.includes(mediumFr))&&names.some(n=>n.text.includes(mediumAr)),g);
+ check(k+'/all-visible-bounds',g.length>0&&g.every(n=>n.x>=-1&&n.y>=-1&&n.x+n.w<=1201&&n.y+n.h<=361),g);
+ check(k+'/all-visible-nonoverlap',g.every((a,i)=>g.slice(i+1).every(b=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<=2||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<=2)),g);
+ check(k+'/medium-name-height-floor',names.length>=2&&names.every(n=>n.h>=36),g);
+ check(k+'/logo-count',g.filter(n=>n.logo).length===(withLogo?1:0));
+}
+
 try {
  for(const lang of ['fr','ar'])for(const width of [390,1440]){
   const key=lang+'-'+width;
@@ -68,10 +94,41 @@ try {
       }
       await optional.locator('summary').click();
      }
+     // New gate: realistic medium-length identities and all optional fields at once.
+     // Keep the previous short-name/three-view and single-field checks intact.
+     await page.locator('.studio-views button').nth(0).click();
+     await page.locator('#studio-dental-fr').fill(mediumFr);
+     await page.locator('#studio-dental-ar').fill(mediumAr);
+     if(profession==='AUT'){
+      await page.locator('#studio-liberal-activity-fr').fill('CONSEIL ET SERVICES');
+      await page.locator('#studio-liberal-activity-ar').fill('استشارات وخدمات');
+     }
+     const allFields=optional.locator('input');
+     if(await optional.count()){
+      if(await optional.getAttribute('open')===null)await optional.locator('summary').click();
+      for(let j=0;j<await allFields.count();j++){
+       const f=allFields.nth(j),id=await f.getAttribute('id');await f.fill(fieldValue(id));
+      }
+      const content=await preview.textContent();
+      for(let j=0;j<await allFields.count();j++){
+       const id=await allFields.nth(j).getAttribute('id');
+       check(k+'/premium/all-fields/'+id,content.includes(fieldValue(id)));
+      }
+     }
+     await page.evaluate(()=>document.fonts.ready);
+     assessPremium(k+'/premium/no-logo',await premiumGeometry(preview),false);
+     check(k+'/premium/no-logo/no-adaptation',await preview.locator('rect[stroke-dasharray="8 6"]').count()===0);
+     const premiumName=key+'-'+model+'-premium-no-logo.png';
+     await preview.screenshot({path:join(out,premiumName),animations:'disabled'});report.captures.push(premiumName);
      await page.locator('#studio-logo-panel summary').click();
      await page.locator('#studio-logo').setInputFiles({name:'test-only.png',mimeType:'image/png',buffer:logo});
      await preview.locator('[data-studio-logo]').waitFor({state:'attached'});
      check(k+'/raster-logo',(await preview.locator('[data-studio-logo]').getAttribute('href')).startsWith('data:image/png;'));
+     await page.evaluate(()=>document.fonts.ready);
+     assessPremium(k+'/premium/with-logo',await premiumGeometry(preview),true);
+     check(k+'/premium/with-logo/no-adaptation',await preview.locator('rect[stroke-dasharray="8 6"]').count()===0);
+     const logoName=key+'-'+model+'-premium-with-logo.png';
+     await preview.screenshot({path:join(out,logoName),animations:'disabled'});report.captures.push(logoName);
      await page.locator('#studio-logo-panel .studio-text-button').click();
      check(k+'/remove-logo',await preview.locator('[data-studio-logo]').count()===0);
      if(i==='01'){
@@ -79,6 +136,15 @@ try {
       check(k+'/reject-svg',await page.locator('#studio-logo-panel [role=alert]').isVisible());
      }
      await page.locator('#studio-logo-panel summary').click();
+     if(await optional.count()){
+      for(let j=0;j<await allFields.count();j++)await allFields.nth(j).fill('');
+      if(await optional.getAttribute('open')!==null)await optional.locator('summary').click();
+     }
+     await page.locator('#studio-dental-fr').fill(fr);await page.locator('#studio-dental-ar').fill(ar);
+     if(profession==='AUT'){
+      await page.locator('#studio-liberal-activity-fr').fill('ACTIVITE TEST');
+      await page.locator('#studio-liberal-activity-ar').fill('نشاط تجريبي');
+     }
     }
     const full=key+'-'+profession+'-studio.png';await page.screenshot({path:join(out,full),fullPage:true,animations:'disabled'});report.captures.push(full);
    }
@@ -92,4 +158,4 @@ try {
   finally{await page.close();}
  }
 }finally{await browser.close();writeFileSync(join(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({checks:report.checks.length,passed:report.checks.filter(x=>x.pass).length,failed:report.checks.filter(x=>!x.pass),errors:report.errors,captures:report.captures.length}));}
-assert.equal(report.errors.length,0);assert.equal(report.checks.filter(x=>!x.pass).length,0);assert.equal(report.captures.length,416);
+assert.equal(report.errors.length,0);assert.equal(report.checks.filter(x=>!x.pass).length,0);assert.equal(report.captures.length,672);
