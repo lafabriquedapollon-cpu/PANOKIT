@@ -28,11 +28,11 @@ jobs:
           test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' apps/web/src/app/studio/studio-client.tsx apps/web/src/app/studio/studio-liberal-models.ts apps/web/src/app/studio/studio-liberal-layout.ts apps/web/src/app/studio/studio-liberal.tsx apps/web/src/app/studio/studio-liberal.css scripts/lib-all-01-models.test.cjs scripts/lib-all-01-layout.test.cjs .github/workflows/lib-all-01-fue.yml scripts/lib-all-01-fue.mjs | LC_ALL=C sort)"
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-client.tsx)" = acc5c6193a19ef77c98a2b1b0e3be8b11dfcf9c9
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-liberal-models.ts)" = ec14d577f322f14a68e1b66e7a9447329510421f
-          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-liberal-layout.ts)" = 9242c425d49b30f33dc8dfd22bab8589d0ac8964
+          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-liberal-layout.ts)" = 457286cba7964c0df3638c95e50a71c40dc6947e
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-liberal.tsx)" = 17477208416bd0e00eba1550f605ba1760fd2562
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-liberal.css)" = c6db58c54cc22e78d5974831fff8e34282853c14
           test "$(git rev-parse HEAD:scripts/lib-all-01-models.test.cjs)" = c1043a694ef9259031066d826bb3d6a4e6a53cd0
-          test "$(git rev-parse HEAD:scripts/lib-all-01-layout.test.cjs)" = 9512cc6917cf0b7a4bf1c6a44480cdf9e188bd2e
+          test "$(git rev-parse HEAD:scripts/lib-all-01-layout.test.cjs)" = 9e71c32252b5cfcf87f4795557b7a763f5a8fc18
           test "$(git rev-parse HEAD:scripts/lib-all-01-fue.mjs)" = a528b1986af159f4cfcfb752c40a53b032837e97
           for f in vercel.json apps/web/vercel.json apps/api/vercel.json; do
             test "$(git rev-parse HEAD:$f)" = 10c717faedeb583a6df528090ea4aafd8b86423c

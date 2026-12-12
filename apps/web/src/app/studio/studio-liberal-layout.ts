@@ -11,13 +11,13 @@ export const liberalFields=(model:LiberalModel)=>Array.from(new Set(liberalDefin
 export function liberalNeedsAdaptation(data:LiberalIdentity){return dentalNeedsAdaptation(data)||[data.activityFr,data.activityAr,data.detail,data.detail2,data.phone,data.email,data.website].some(v=>!!v.trim()&&!safe(v));}
 export function liberalActivityMissing(model:LiberalModel,data:LiberalIdentity){return liberalDefinition(model).profession==='AUT'&&!safe(data.activityFr)&&!safe(data.activityAr);}
 // Keep the source layout units, with conservative sizing for new glyph runs. Never shorten user names.
-function fitted(value:string,max:number,width:number,spacing:number){const units=Array.from(value).reduce((s,c)=>s+(/[MW@]/u.test(c)?1.18:/[ilI1 .-]/u.test(c)?.53:arabic.test(c)?1.0:/[A-Za-z0-9]/u.test(c)?.98:1.2),0);return Math.max(.5,Math.min(max,(width-Math.max(0,Array.from(value).length-1)*Math.max(0,spacing))/Math.max(1,units)));}
+function fitted(value:string,max:number,width:number,spacing:number,name=false){const units=Array.from(value).reduce((s,c)=>s+(/[MW@]/u.test(c)?1.18:/[ilI1 .-]/u.test(c)?.53:arabic.test(c)?(name?.88:1.0):/[A-Za-z0-9]/u.test(c)?(name?.80:.98):1.2),0);return Math.max(.5,Math.min(max,(width-Math.max(0,Array.from(value).length-1)*Math.max(0,spacing))/Math.max(1,units)));}
 function textNode(node:VectorNode,value:string,width:number,y:number,max:number,language:'fr'|'ar'):RenderNode{
   const p={...node.props};const isAr=language==='ar'||arabic.test(value);
   const spacing=isAr?0:Number(p.letterSpacing??0);p.letterSpacing=spacing;
   if(isAr){if(p.textAnchor==='start')p.x=Number(p.x)+width;p.direction='rtl';p.xmlLang='ar';p.fontFamily="'Noto Sans Arabic', Arial, sans-serif";}
   else {p.direction='ltr';p.xmlLang='fr';p.fontFamily=String(p.fontFamily??'Arial')+', Arial, sans-serif';}
-  p.unicodeBidi='plaintext';p.y=y;p.fontSize=fitted(value,max,width,spacing);
+  p.unicodeBidi='plaintext';p.y=y;p.fontSize=fitted(value,max,width,spacing,node.slot?.kind==='name');
   if(node.slot?.kind==='name')p['data-studio-name']='line';
   else if(node.slot?.kind==='title'||node.slot?.kind==='optional')p['data-studio-secondary']=node.slot.kind==='title'?'title':node.slot.field;
   return {tag:'text',props:p,text:value};
@@ -31,6 +31,27 @@ const proofInk: Partial<Record<LiberalModel,Readonly<Record<number,string>>>>={
  'LIB-EXP-02':{1:'#FFEA75'},'LIB-CON-01':{6:'#8C411E'},
  'LIB-CON-02':{4:'#A44424',6:'#A44424'},'LIB-AUT-01':{2:'#42731D',7:'#42731D'},
  'LIB-AUT-03':{9:'#102531',10:'#102531',11:'#102531'},
+};
+// Fixed safe identity zones, in 1200×360 master units; browser geometry remains the acceptance gate.
+type IdentityZone=readonly [x:number,width:number,frBaseline:number,arBaseline:number,maxSize:number,weight:number];
+const proofIdentityZone: Partial<Record<LiberalModel,IdentityZone>>={
+ 'LIB-KIN-03':[724,820,118,192,57,700],
+ 'LIB-AVO-01':[455,730,150,238,58,500],
+ 'LIB-AVO-02':[490,590,150,238,58,600],
+ 'LIB-AVO-03':[770,790,140,197,40,700],
+ 'LIB-AVO-04':[270,455,155,237,50,800],
+ 'LIB-NOT-02':[600,1100,100,178,50,800],
+ 'LIB-NOT-04':[510,760,150,235,52,700],
+ 'LIB-ARC-01':[210,375,150,238,55,500],
+ 'LIB-ARC-02':[245,430,150,238,56,600],
+ 'LIB-ARC-03':[799,730,145,230,48,700],
+ 'LIB-EXP-01':[700,880,85,150,43,700],
+ 'LIB-EXP-02':[256,460,150,235,55,700],
+ 'LIB-EXP-03':[612,400,120,205,55,600],
+ 'LIB-EXP-04':[268,460,160,240,50,750],
+ 'LIB-CON-01':[731,720,125,205,54,700],
+ 'LIB-CON-02':[530,360,125,205,52,650],
+ 'LIB-AUT-03':[444,485,135,216,50,600],
 };
 const graphic=(n:VectorNode):RenderNode=>({tag:n.tag,props:n.props,text:n.text,children:n.children?.map(graphic)});
 const img=(src:string,box:readonly number[]):RenderNode=>({tag:'image',props:{href:src,x:box[0],y:box[1],width:box[2],height:box[3],preserveAspectRatio:'xMidYMid meet','data-studio-logo':'true'}});
@@ -49,7 +70,10 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
   // Do not mutate the source registry; only the configured face gets this palette.
   const ink=untouched?undefined:proofInk[model]?.[index];
   const bg=!untouched&&index===0?proofBackground[model]:undefined;
-  const node=ink||bg?{...source,props:{...source.props,fill:ink??bg!}}:source;
+  let node=ink||bg?{...source,props:{...source.props,fill:ink??bg!}}:source;
+  if(!untouched&&model==='LIB-PHA-02'&&index===4){
+   node={...node,text:'PHARMACIE',slot:{kind:'title',language:'fr',width:900,ar:'صيدلية'}};
+  }
   if(definition.mark?.indices.includes(index)){
    if(index===definition.mark.indices[0]&&logo)nodes.push(img(logo,definition.mark.box));
    if(logo||!data.symbol)continue;
@@ -59,6 +83,14 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
   if(slot.kind==='mark'){
    // Source "LOGO" is an illustrative placeholder, never a claim of an uploaded logo.
    if(untouched&&data.symbol&&!logo)nodes.push(graphic(node));
+   else if(!untouched&&!invalidIdentity&&data.symbol&&!logo&&node.text==='LOGO'&&definition.mark){
+    const first=Array.from((names.fr||names.ar).trim())[0];
+    if(first){
+     const box=definition.mark.box;const p={...node.props,fontWeight:'700',letterSpacing:0};
+     const mark={...node,props:p};
+     nodes.push(textNode(mark,first,Math.min(box[2]*.45,90),Number(p.y)+12,Math.min(box[2]*.30,56),arabic.test(first)?'ar':'fr'));
+    }
+   }
    else if(model==='LIB-CON-04'&&data.symbol&&!logo&&node.text){const word=(names.fr||names.ar).trim();const initials=Array.from(word.replace(/\s/g,''));const value=node.text==='N'?initials[0]:initials[1];if(value)nodes.push(textNode(node,value,115,Number(node.props.y),Number(node.props.fontSize),arabic.test(value)?'ar':'fr'));}
    continue;
   }
@@ -89,8 +121,19 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
     }else if(model==='LIB-NOT-03'){
      const name={...node,props:{...node.props,x:637,fontWeight:'600'}};
      rendered=textNode(name,composed,540,two?(k==='fr'?239:304):270,48,k);
-    }else if(model==='LIB-EXP-03'&&two){
-     rendered=textNode(node,composed,730,k==='fr'?122:185,48,k);
+    }else if(model==='LIB-KIN-01'||model==='LIB-KIN-02'){
+     // The professional designation is rendered in its own existing title slot.
+     const identity={...node,props:{...node.props,fontWeight:'700'}};
+     rendered=textNode(identity,value,slot.width,model==='LIB-KIN-01'?125:110,54,k);
+    }else if(model==='LIB-KIN-04'){
+     rendered=textNode(node,value,1100,k==='ar'?126:255,54,k);
+     const titleSlot:VectorNode={...node,slot:{kind:'title',width:1100,language:k,ar:''},props:{...node.props,fontWeight:'600'}};
+     const role=k==='ar'?'عيادة الترويض الطبي':'CABINET DE KINÉSITHÉRAPIE';
+     nodes.push(textNode(titleSlot,role,1100,k==='ar'?60:192,38,k));
+    }else if(two&&proofIdentityZone[model]){
+     const [x,width,fy,ay,cap,weight]=proofIdentityZone[model]!;
+     const adjusted={...node,props:{...node.props,x,textAnchor:'middle',fontWeight:weight}};
+     rendered=textNode(adjusted,composed,width,k==='fr'?fy:ay,cap,k);
     }else if(model==='LIB-ARC-04'&&two){
      rendered=textNode(node,composed,slot.width,k==='fr'?151:231,50,k);
     }else if(model==='LIB-NOT-01'&&two){
@@ -105,27 +148,34 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
   }else if(slot.kind==='title'){
    const k=slot.language==='both'?choose:slot.language;
    let value=k==='ar'?slot.ar:(node.text??'');
-   if(model==='LIB-KIN-02'&&k==='fr')value='Kinésithérapie';
+   if(model==='LIB-KIN-01')value=k==='fr'?'CABINET DE KINÉSITHÉRAPIE':'مركز الترويض الطبي';
+   if(model==='LIB-KIN-02')value=k==='fr'?'Centre de kinésithérapie':'مركز الترويض الطبي';
    if(model==='LIB-CON-03'&&k==='fr')value='CONSEIL';
    if(value){
     const topAvocat=model==='LIB-AVO-03'&&index===4;
     const notaireTitle=model==='LIB-NOT-03'&&(index===5||index===6);
-    const titleY=topAvocat?y-(k==='ar'?14:6):notaireTitle?(index===5?111:174):y;
-    const titleMax=topAvocat?max*.90:notaireTitle?48:max;
-    nodes.push(textNode(node,value,slot.width,titleY,titleMax,k));
+    const titleY=topAvocat?y-(k==='ar'?14:6):notaireTitle?(index===5?111:174):model==='LIB-KIN-01'?205:model==='LIB-KIN-02'?183:model==='LIB-KIN-03'?269:model==='LIB-NOT-02'?270:model==='LIB-EXP-01'?222:model==='LIB-EXP-03'?286:model==='LIB-CON-01'?290:y;
+    const titleMax=topAvocat?max*.90:notaireTitle?48:model==='LIB-KIN-01'||model==='LIB-KIN-02'?36:model==='LIB-EXP-03'?37:max;
+    const titleNode=model==='LIB-EXP-01'?{...node,props:{...node.props,x:700,textAnchor:'middle'}}:node;
+    nodes.push(textNode(titleNode,value,slot.width,titleY,titleMax,k));
    }
   }else{
    const k=slot.language==='both'?choose:slot.language;
    let value=slot.field==='activity'?safe(k==='ar'?data.activityAr:data.activityFr):safe(data[slot.field]);
    // An explicitly entered activity remains visible for a single-slot layout even when only one language is entered.
    if(slot.field==='activity'&&slot.language==='both'&&!value)value=safe(data.activityFr)||safe(data.activityAr);
-   if(value){const rendered=textNode(node,value,slot.width,y,max,arabic.test(value)?'ar':'fr');if(Number(rendered.props.fontSize)<Math.min(14,max*.45))adapt=true;nodes.push(rendered);}
+   if(value){
+    if(model==='LIB-AUT-03'&&index===8)continue; // The existing right column carries the activity; avoid repeating it.
+    const optionalY=model==='LIB-KIN-01'&&slot.field==='detail'?263:model==='LIB-AVO-03'&&index===6?252:model==='LIB-EXP-01'&&index===8?270:model==='LIB-CON-02'&&index===6?288:y;
+    const optionalMax=model==='LIB-KIN-01'&&slot.field==='detail'?32:model==='LIB-AVO-03'&&index===6?31:model==='LIB-CON-02'&&index===6?36:model==='LIB-AUT-04'&&index===2?38:max;
+    const optionalNode=model==='LIB-EXP-01'&&index===8?{...node,props:{...node.props,x:700,textAnchor:'middle'}}:node;
+    const rendered=textNode(optionalNode,value,slot.width,optionalY,optionalMax,arabic.test(value)?'ar':'fr');if(Number(rendered.props.fontSize)<Math.min(14,max*.45))adapt=true;nodes.push(rendered);}
   }
  }
  // Personalized PHA-01 monogram is an explicit decorative initial, not a logo.
  if(model==='LIB-PHA-01'&&!untouched&&!invalidIdentity&&data.symbol&&!logo){
   const first=(names.fr||names.ar).trim().split(/\s+/u).filter(Boolean).slice(0,2).map(w=>Array.from(w)[0]).join('');
-  if(first)nodes.push({tag:'text',props:{x:600,y:177,fontFamily:'Arial, sans-serif',fontSize:58,fontWeight:700,textAnchor:'middle',fill:'#102B17',direction:arabic.test(first)?'rtl':'ltr',unicodeBidi:'plaintext'},text:first});
+  if(first)nodes.push({tag:'text',props:{x:600,y:177,fontFamily:'Arial, sans-serif',fontSize:58,fontWeight:700,textAnchor:'middle',fill:'#071C0D',direction:arabic.test(first)?'rtl':'ltr',unicodeBidi:'plaintext'},text:first});
  }
  // Never overlay a name with a logo on a reference without an emblem. Reserve a separate zone.
  // This optional adaptation is flagged to the user, not claimed as the approved appearance.

@@ -51,3 +51,26 @@ test('R3: personalized low-contrast palettes meet 4.5:1 for the identified singl
   for(const n of nodes){const fg=luminance(n.props.fill);assert.ok((Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)>=4.5,model+' '+n.text);}
  }
 });
+
+test('R4: identity hierarchy in personalized proofs uses the reserved zones and visible short names',()=>{
+ const models=['KIN-03','AVO-01','AVO-02','AVO-03','AVO-04','NOT-02','NOT-04','ARC-01','ARC-02','ARC-03','EXP-01','EXP-02','EXP-03','EXP-04','CON-01','CON-02','AUT-03'];
+ for(const id of models){
+  const model='LIB-'+id;
+  const f=liberalFace(model,{...blank,fr:'AMINE TEST',ar:'أمين اختبار',activityFr:'ACTIVITE TEST',activityAr:'نشاط تجريبي'},'fr');
+  const names=walk(f.nodes).filter(n=>n.props['data-studio-name']==='line');
+  assert.equal(names.length,2,model);
+  assert.ok(names.every(n=>Number(n.props.fontSize)>=30),model);
+  assert.ok(Number(names[1].props.y)-Number(names[0].props.y)>=55,model);
+  assert.equal(f.adapt,false,model);
+ }
+});
+test('R4: empty decorative logo frame uses a single initial only when enabled, never an uploaded logo claim',()=>{
+ for(const id of ['KIN-03','AVO-04','NOT-04','CON-01','CON-02','AUT-01','AUT-03']){
+  const data={...blank,fr:'AMINE TEST',ar:'أمين اختبار'};
+  const on=walk(liberalFace('LIB-'+id,data,'fr').nodes);
+  const off=walk(liberalFace('LIB-'+id,{...data,symbol:false},'fr').nodes);
+  assert.ok(on.some(n=>n.tag==='text'&&n.text==='A'&&!n.props['data-studio-name']),id);
+  assert.ok(!off.some(n=>n.tag==='text'&&n.text==='A'&&!n.props['data-studio-name']),id);
+  assert.ok(!on.some(n=>n.tag==='image'),id);
+ }
+});
