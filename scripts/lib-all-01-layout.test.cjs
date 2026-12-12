@@ -83,3 +83,26 @@ test('R6 KIN-04: Arabic professional title has its own vertical zone above the n
  assert.ok(Number(name.props.y)-Number(title.props.y)>=80);
  assert.equal(f.adapt,false);
 });
+
+test('R7: pharmacy Arabic identity and designation are separate, without shrinking the name into the role',()=>{
+ for(const model of ['LIB-PHA-02','LIB-PHA-04']){
+  const nodes=walk(liberalFace(model,{...blank,fr:'AMINE TEST',ar:'أمين اختبار'},'ar').nodes);
+  const name=nodes.find(n=>n.props['data-studio-name']==='line'&&n.props.xmlLang==='ar');
+  assert.equal(name.text,'أمين اختبار',model);
+  assert.ok(Number(name.props.fontSize)>=45,model);
+  assert.ok(nodes.some(n=>n.props['data-studio-secondary']==='title'&&n.text==='صيدلية'),model);
+ }
+});
+test('R7: EXP-03 decorative rule is below the two names, not behind the Arabic baseline',()=>{
+ const f=liberalFace('LIB-EXP-03',{...blank,fr:'AMINE TEST',ar:'أمين اختبار'},'ar');
+ const rule=walk(f.nodes).find(n=>n.tag==='path'&&n.props.stroke==='#A0ADB2');
+ assert.equal(rule.props.d,'M404 225 V236 H819 V225');
+ assert.ok(walk(f.nodes).filter(n=>n.props['data-studio-name']==='line').every(n=>Number(n.props.y)<=205));
+});
+test('R7: NOT-04 keeps both full identities and a separate notarial designation',()=>{
+ const f=liberalFace('LIB-NOT-04',{...blank,fr:'AMINE TEST',ar:'أمين اختبار'},'fr');
+ const ns=walk(f.nodes);
+ assert.deepEqual(ns.filter(n=>n.props['data-studio-name']==='line').map(n=>n.text),['AMINE TEST','أمين اختبار']);
+ assert.ok(ns.some(n=>n.props['data-studio-secondary']==='title'&&n.text==='OFFICE NOTARIAL'));
+ assert.equal(f.adapt,false);
+});

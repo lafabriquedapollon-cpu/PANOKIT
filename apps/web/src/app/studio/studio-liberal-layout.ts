@@ -40,7 +40,7 @@ const proofIdentityZone: Partial<Record<LiberalModel,IdentityZone>>={
  'LIB-AVO-02':[490,590,150,238,58,600],
  'LIB-AVO-03':[770,790,140,197,40,700],
  'LIB-AVO-04':[270,455,155,237,50,800],
- 'LIB-NOT-02':[600,1100,100,178,50,800],
+ 'LIB-NOT-02':[600,1100,112,202,58,800],
  'LIB-NOT-04':[510,760,150,235,52,700],
  'LIB-ARC-01':[210,375,150,238,55,500],
  'LIB-ARC-02':[245,430,150,238,56,600],
@@ -71,8 +71,12 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
   const ink=untouched?undefined:proofInk[model]?.[index];
   const bg=!untouched&&index===0?proofBackground[model]:undefined;
   let node=ink||bg?{...source,props:{...source.props,fill:ink??bg!}}:source;
+  if(!untouched&&model==='LIB-EXP-03'&&index===5){
+   // R6 real browser: name ends before 218, title starts after 251. Keep the rule inside that gap.
+   node={...node,props:{...node.props,d:'M404 225 V236 H819 V225'}};
+  }
   if(!untouched&&model==='LIB-PHA-02'&&index===4){
-   node={...node,text:'PHARMACIE',slot:{kind:'title',language:'fr',width:900,ar:'صيدلية'}};
+   node={...node,text:'PHARMACIE',slot:{kind:'title',language:'fr',width:440,ar:'صيدلية'}};
   }
   if(definition.mark?.indices.includes(index)){
    if(index===definition.mark.indices[0]&&logo)nodes.push(img(logo,definition.mark.box));
@@ -118,23 +122,33 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
      // Retain the central emblem and use the two existing language columns.
      const column={...node,props:{...node.props,x:k==='ar'?933:264,fill:'#FFFFFF',fontWeight:'600'}};
      rendered=textNode(column,composed,425,k==='ar'?286:283,52,k);
+    }else if((model==='LIB-PHA-02'||model==='LIB-PHA-04')&&k==='ar'){
+     const roleNode:VectorNode={...node,slot:{kind:'title',width:435,language:'ar',ar:'صيدلية'},props:{...node.props,x:model==='LIB-PHA-02'?910:282,fontWeight:'600'}};
+     nodes.push(textNode(roleNode,'صيدلية',435,model==='LIB-PHA-02'?145:267,model==='LIB-PHA-02'?64:60,'ar'));
+     rendered=textNode(node,value,slot.width,model==='LIB-PHA-02'?245:267,60,k);
     }else if(model==='LIB-NOT-03'){
      const name={...node,props:{...node.props,x:637,fontWeight:'600'}};
-     rendered=textNode(name,composed,540,two?(k==='fr'?239:304):270,48,k);
+     rendered=textNode(name,composed,540,two?(k==='fr'?200:284):230,56,k);
+    }else if(model==='LIB-NOT-04'){
+     rendered=textNode(node,value,760,two?(k==='fr'?115:204):175,60,k);
+     if(i===keys.length-1){
+      const roleNode:VectorNode={...node,slot:{kind:'title',width:760,language:choose,ar:'مكتب التوثيق'},props:{...node.props,fill:'#BCD371',fontWeight:'600',letterSpacing:1}};
+      nodes.push(textNode(roleNode,choose==='ar'?'مكتب التوثيق':'OFFICE NOTARIAL',760,two?300:270,42,choose));
+     }
     }else if(model==='LIB-KIN-01'||model==='LIB-KIN-02'){
      // The professional designation is rendered in its own existing title slot.
      const identity={...node,props:{...node.props,fontWeight:'700'}};
      rendered=textNode(identity,value,slot.width,model==='LIB-KIN-01'?125:110,54,k);
     }else if(model==='LIB-KIN-04'){
-     rendered=textNode(node,value,1100,k==='ar'?126:255,54,k);
+     rendered=textNode(node,value,1100,k==='ar'?150:279,54,k);
      const titleSlot:VectorNode={...node,slot:{kind:'title',width:1100,language:k,ar:''},props:{...node.props,fontWeight:'600'}};
      const role=k==='ar'?'عيادة الترويض الطبي':'CABINET DE KINÉSITHÉRAPIE';
      // R5 Chromium mobile: reserve 14 additional SVG units above the Arabic name.
-     nodes.push(textNode(titleSlot,role,1100,k==='ar'?46:192,38,k));
+     nodes.push(textNode(titleSlot,role,1100,k==='ar'?70:216,38,k));
     }else if(two&&proofIdentityZone[model]){
      const [x,width,fy,ay,cap,weight]=proofIdentityZone[model]!;
      const adjusted={...node,props:{...node.props,x,textAnchor:'middle',fontWeight:weight}};
-     rendered=textNode(adjusted,composed,width,k==='fr'?fy:ay,cap,k);
+     rendered=textNode(adjusted,model==='LIB-NOT-02'?value:composed,width,k==='fr'?fy:ay,cap,k);
     }else if(model==='LIB-ARC-04'&&two){
      rendered=textNode(node,composed,slot.width,k==='fr'?151:231,50,k);
     }else if(model==='LIB-NOT-01'&&two){
@@ -149,16 +163,26 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
   }else if(slot.kind==='title'){
    const k=slot.language==='both'?choose:slot.language;
    let value=k==='ar'?slot.ar:(node.text??'');
-   if(model==='LIB-KIN-01')value=k==='fr'?'CABINET DE KINÉSITHÉRAPIE':'مركز الترويض الطبي';
-   if(model==='LIB-KIN-02')value=k==='fr'?'Centre de kinésithérapie':'مركز الترويض الطبي';
+   if(model==='LIB-KIN-01'||model==='LIB-KIN-02')value=k==='fr'?'KINÉSITHÉRAPIE':'الترويض الطبي';
+   if(model==='LIB-AVO-01')value=index===3?(k==='fr'?'CABINET':'مكتب'):(k==='fr'?'AVOCAT':'محام');
+   if(model==='LIB-NOT-03'){
+    if(index===6)continue;
+    value=k==='fr'?'OFFICE NOTARIAL':'مكتب التوثيق';
+   }
+   if(model==='LIB-AVO-04'||model==='LIB-EXP-02'||(model==='LIB-EXP-04'&&!safe(data.detail))){
+    const labels=model==='LIB-AVO-04'?(k==='fr'?['CABINET','AVOCAT']:['مكتب','محاماة']):model==='LIB-EXP-02'?(k==='fr'?['EXPERT','COMPTABLE']:['خبير','محاسب']):(k==='fr'?['EXPERTISE','COMPTABLE']:['خبرة','محاسبية']);
+    const roleNode={...node,props:{...node.props,fontWeight:'600'}};
+    nodes.push(textNode(roleNode,labels[0],slot.width,148,52,k),textNode(roleNode,labels[1],slot.width,226,52,k));
+    continue;
+   }
    if(model==='LIB-CON-03'&&k==='fr')value='CONSEIL';
    if(value){
     const topAvocat=model==='LIB-AVO-03'&&index===4;
     const notaireTitle=model==='LIB-NOT-03'&&(index===5||index===6);
-    const titleY=topAvocat?y-(k==='ar'?14:6):notaireTitle?(index===5?111:174):model==='LIB-KIN-01'?205:model==='LIB-KIN-02'?183:model==='LIB-KIN-03'?269:model==='LIB-NOT-02'?270:model==='LIB-EXP-01'?222:model==='LIB-EXP-03'?286:model==='LIB-CON-01'?290:y;
-    const titleMax=topAvocat?max*.90:notaireTitle?48:model==='LIB-KIN-01'||model==='LIB-KIN-02'?36:model==='LIB-EXP-03'?37:max;
-    const titleNode=model==='LIB-EXP-01'?{...node,props:{...node.props,x:700,textAnchor:'middle'}}:node;
-    nodes.push(textNode(titleNode,value,slot.width,titleY,titleMax,k));
+    const titleY=topAvocat?y-(k==='ar'?14:6):notaireTitle?110:model==='LIB-KIN-01'?205:model==='LIB-KIN-02'?183:model==='LIB-KIN-03'?269:model==='LIB-NOT-02'?302:model==='LIB-EXP-01'?222:model==='LIB-EXP-03'?294:model==='LIB-CON-01'?290:model==='LIB-CON-02'?192:model==='LIB-AVO-01'?(index===3?146:229):y;
+    const titleMax=topAvocat?max*.90:notaireTitle?54:model==='LIB-KIN-01'||model==='LIB-KIN-02'?43:model==='LIB-EXP-03'?43:model==='LIB-ARC-03'?30:model==='LIB-AVO-01'?44:max;
+    const titleNode=model==='LIB-EXP-01'?{...node,props:{...node.props,x:700,textAnchor:'middle'}}:model==='LIB-CON-02'||model==='LIB-ARC-01'?{...node,props:{...node.props,fontWeight:'600'}}:node;
+    nodes.push(textNode(titleNode,value,model==='LIB-CON-02'?420:slot.width,titleY,titleMax,k));
    }
   }else{
    const k=slot.language==='both'?choose:slot.language;
@@ -167,10 +191,12 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
    if(slot.field==='activity'&&slot.language==='both'&&!value)value=safe(data.activityFr)||safe(data.activityAr);
    if(value){
     if(model==='LIB-AUT-03'&&index===8)continue; // The existing right column carries the activity; avoid repeating it.
-    const optionalY=model==='LIB-KIN-01'&&slot.field==='detail'?263:model==='LIB-AVO-03'&&index===6?252:model==='LIB-EXP-01'&&index===8?270:model==='LIB-CON-02'&&index===6?288:y;
-    const optionalMax=model==='LIB-KIN-01'&&slot.field==='detail'?32:model==='LIB-AVO-03'&&index===6?31:model==='LIB-CON-02'&&index===6?36:model==='LIB-AUT-04'&&index===2?38:max;
+    const optionalY=model==='LIB-KIN-01'&&slot.field==='detail'?263:model==='LIB-AVO-03'&&index===6?252:model==='LIB-EXP-01'&&index===8?270:model==='LIB-CON-02'&&index===6?288:model==='LIB-AUT-03'&&index===9&&!safe(data.detail)&&!safe(data.website)?160:model==='LIB-AUT-04'&&index===2?188:y;
+    const optionalMax=model==='LIB-KIN-01'&&slot.field==='detail'?32:model==='LIB-AVO-03'&&index===6?31:model==='LIB-CON-02'&&index===6?36:model==='LIB-AUT-04'&&index===2?45:model==='LIB-AUT-03'&&index===9?48:max;
     const optionalNode=model==='LIB-EXP-01'&&index===8?{...node,props:{...node.props,x:700,textAnchor:'middle'}}:node;
-    const rendered=textNode(optionalNode,value,slot.width,optionalY,optionalMax,arabic.test(value)?'ar':'fr');if(Number(rendered.props.fontSize)<Math.min(14,max*.45))adapt=true;nodes.push(rendered);}
+    const activityEmphasis=(model==='LIB-AUT-03'||model==='LIB-AUT-04')&&slot.field==='activity';
+    const emphasized=activityEmphasis?{...optionalNode,props:{...optionalNode.props,fontWeight:'700'}}:optionalNode;
+    const rendered=textNode(emphasized,value,slot.width,optionalY,optionalMax,arabic.test(value)?'ar':'fr');if(Number(rendered.props.fontSize)<Math.min(14,max*.45))adapt=true;nodes.push(rendered);}
   }
  }
  // Personalized PHA-01 monogram is an explicit decorative initial, not a logo.
