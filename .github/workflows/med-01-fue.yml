@@ -25,11 +25,16 @@ jobs:
           base=a6f07504acebfb680e115bbde592b42aa73946b2
           git merge-base --is-ancestor "$base" HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/med-01-fue.yml apps/web/src/app/studio/studio-client.tsx apps/web/src/app/studio/studio-medical-models.ts apps/web/src/app/studio/studio-medical.tsx scripts/med-01-fue.mjs | LC_ALL=C sort)"
+          test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/med-01-fue.yml apps/web/src/app/studio/studio-client.tsx apps/web/src/app/studio/studio-medical-models.ts apps/web/src/app/studio/studio-medical.tsx scripts/med-01-fue.mjs scripts/ci-guard-01.sh | LC_ALL=C sort)"
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-medical-models.ts)" = 2546d5253d2e73b5717ea74243f2f06fe7a83857
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-medical.tsx)" = af7ad44a7bf77d602b732b82935a1adb1c7bb684
-          # Qualification of candidate only; original J10/J11 guards remain intact and must independently pass before any merge.
-          git diff --exit-code "$base" HEAD -- scripts/ci-guard-01.sh .github/workflows/j10-d1a-security-lab.yml .github/workflows/j11-d1b-outbox-lab.yml scripts/dent-01-fue.mjs
+          # Keep the exact owner-approved R4 product tree; only these two CI files may change.
+          approved=4236b2c9ffe684a7ca41b834d981985cdfef9e31
+          git merge-base --is-ancestor "$approved" HEAD
+          git diff --exit-code --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$approved" HEAD -- . ':(exclude,literal)scripts/ci-guard-01.sh' ':(exclude,literal).github/workflows/med-01-fue.yml'
+          test "$(git ls-tree HEAD -- scripts/ci-guard-01.sh)" = "$(printf '100644 blob 87718f71eeb4f10612511c5ed0e5f0e1e2144012\tscripts/ci-guard-01.sh')"
+          bash scripts/ci-guard-01.sh c2b58d600cc03eeea46d1b93cb25d0422218be9d HEAD --self-test
+          bash scripts/ci-guard-01.sh ce310288c57ab2201db6fb9992cc7ba019d0bc37 HEAD --self-test
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
