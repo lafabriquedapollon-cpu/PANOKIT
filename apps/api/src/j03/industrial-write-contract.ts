@@ -30,3 +30,13 @@ export function industrialCommandFingerprint(raw:string):string {
 export interface IndustrialWriteTransactionPort {
  execute(credential:unknown,raw:unknown):Promise<CommandResult>;
 }
+
+/** Explicit scoped command; the original five-action parser and model are unchanged. */
+export type TechnicalDraftCommand=Readonly<{commandId:string;formatId:string;expectedSequence:number;action:'edit_technical';draft:unknown}>;
+export function parseTechnicalDraftCommand(raw:unknown):TechnicalDraftCommand|null {
+ if(typeof raw!=='string'||raw.length>300000||Buffer.byteLength(raw,'utf8')>300000)return null;
+ const v:unknown=JSON.parse(raw);
+ if(JSON.stringify(v)!==raw||!exact(v,[...fields,'draft'])||v.action!=='edit_technical')return null;
+ const base=parseIndustrialCommand(JSON.stringify({...v,action:'edit'}));
+ return base?Object.freeze({...base,action:'edit_technical',draft:base.draft}):null;
+}

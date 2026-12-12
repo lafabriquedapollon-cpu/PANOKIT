@@ -47,6 +47,27 @@ function partial(value:unknown,s:Shape):Json {
 }
 export function parseDraft(x:unknown):Draft {const d=partial(x,shape);if(Buffer.byteLength(JSON.stringify(d),'utf8')>262144)throw Error('limit');return d as Draft;}
 export function draftFingerprint(draft:Draft):string {return createHash('sha256').update('PANOKIT/J03/DRAFT/V1\0').update(JSON.stringify(draft)).digest('hex');}
+
+/** A technical patch never accepts commercial fields or evidence references.
+ * Missing fields are preserved; an explicitly supplied BOM replaces only the BOM.
+ * Canonical validation is shared with the existing full draft model. */
+export function parseTechnicalDraftPatch(input:unknown):Draft {
+ const patch=parseDraft(input);
+ if((plain(patch.legacy)&&Object.hasOwn(patch.legacy,'evidence'))||
+    (plain(patch.details)&&Object.hasOwn(patch.details,'commercial')))throw Error('invalid');
+ return patch;
+}
+export function mergeTechnicalDraftPatch(previous:unknown,input:unknown):Draft {
+ const before=parseDraft(previous),patch=parseTechnicalDraftPatch(input);
+ function merge(a:unknown,b:Json):Json {
+  if(!plain(b))return b;
+  const out:Record<string,Json>=plain(a)?{...a} as Record<string,Json>:{};
+  for(const [key,value] of Object.entries(b))out[key]=merge(out[key],value as Json);
+  return out;
+ }
+ return parseDraft(merge(before,patch as Json));
+}
+
 function complete(formatId:string,r:Revision):IndustrialV2|null {
  return parseIndustrialV2({schema:'panokit-industrial-v2',legacy:{...(r.draft.legacy as Obj),modelId:PILOT_MODEL,formatId,revision:r.revision},manufacturer:r.draft.manufacturer,details:r.draft.details});
 }

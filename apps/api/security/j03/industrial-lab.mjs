@@ -92,4 +92,43 @@ try{
  });
  assert.equal(draftPassed,5);console.log('SCHEMA01_RESULT '+JSON.stringify({passed:draftPassed,failed:0,notRun:0}));
 
+ // Explicit scoped technical editing: preserve protected fields on the same existing database.
+ const scopeFormat='test-section-pg',technicalActor='00000000-0000-4000-8000-000000000102';
+ await admin.query('insert into '+ns+'industrial_dossiers(format_id) values($1)',[scopeFormat]);
+ await admin.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'contributor',ARRAY['replace_technical','replace_commercial','replace_evidence']),($1,$3,'contributor',ARRAY['replace_technical'])",[scopeFormat,actor,technicalActor]);
+ const sectionPort=(who)=>createIndustrialPgDraftPort({async connect(){
+  const c=await connect('postgres',pw);return {query:(sql,args)=>c.query(sql,args),async release(){await c.end();clients.splice(clients.indexOf(c),1);}};
+ }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?who:null;}});
+ const scoped=(sequence,id,draft,action='edit_technical',formatId=scopeFormat)=>JSON.stringify({commandId:id,formatId,expectedSequence:sequence,action,draft});
+ const old={legacy:{labelFr:'TEST_OLD',widthMm:100,evidence:[{kind:'dimensions',privateRef:'TEST_ONLY',sha256:'a'.repeat(64)}]},details:{commercial:{factoryCostMinor:123,currency:'MAD'},dimensions:{massG:12}}};
+ const latest=async()=>scalar(admin,'select draft from '+ns+'industrial_revisions where format_id=$1 order by revision desc limit 1',[scopeFormat]);
+ let sectionPassed=0;
+ async function sectionTest(name,fn){await fn();sectionPassed++;console.log('SECTION01 '+JSON.stringify({name,status:'PASS'}));}
+ await sectionTest('technical-only actor cannot use full edit or other dossier',async()=>{
+  assert.equal((await sectionPort(actor).execute('TEST_ONLY',scoped(0,'TEST_SECTION_0001',old,'edit'))).ok,true);
+  assert.deepEqual(await sectionPort(technicalActor).execute('TEST_ONLY',scoped(1,'TEST_SECTION_0002',{},'edit')),{ok:false,reason:'denied'});
+  assert.deepEqual(await sectionPort(technicalActor).execute('TEST_ONLY',scoped(2,'TEST_SECTION_0002',{},'edit_technical',format)),{ok:false,reason:'denied'});
+ });
+ await sectionTest('technical patch preserves omitted data and protected sections',async()=>{
+  const raw=scoped(1,'TEST_SECTION_0003',{legacy:{labelFr:'TEST_NEW'},details:{dimensions:{massG:15}}});
+  const r=await sectionPort(technicalActor).execute('TEST_ONLY',raw);assert.deepEqual(r,{ok:true,receipt:{formatId:scopeFormat,sequence:2,revision:2,state:'draft',orderable:false},replayed:false});
+  assert.deepEqual(await latest(),{...old,legacy:{...old.legacy,labelFr:'TEST_NEW'},details:{...old.details,dimensions:{massG:15}}});
+  assert.deepEqual(await sectionPort(technicalActor).execute('TEST_ONLY',raw),{...r,replayed:true});
+  const authors=await scalar(admin,'select contributors::text[] from '+ns+'industrial_revisions where format_id=$1 and revision=2',[scopeFormat]);assert.deepEqual(authors,[actor,technicalActor]);
+ });
+ await sectionTest('protected input refused even if empty; no mutation',async()=>{
+  const before=await latest();
+  for(const draft of [{legacy:{evidence:[]}},{details:{commercial:{}}},{details:{commercial:{factoryCostMinor:1}}},{actorId:actor}]){
+   assert.deepEqual(await sectionPort(technicalActor).execute('TEST_ONLY',scoped(2,'TEST_SECTION_0004',draft)),{ok:false,reason:'invalid'});
+  }
+  assert.deepEqual(await latest(),before);
+  assert.equal(await scalar(admin,'select sequence from '+ns+'industrial_dossiers where format_id=$1',[scopeFormat]),2);
+ });
+ await sectionTest('revocation blocks scoped replay',async()=>{
+  await admin.query('update '+ns+'industrial_assignments set revoked_at=clock_timestamp() where format_id=$1 and actor_id=$2',[scopeFormat,technicalActor]);
+  assert.deepEqual(await sectionPort(technicalActor).execute('TEST_ONLY',scoped(1,'TEST_SECTION_0003',{legacy:{labelFr:'TEST_NEW'},details:{dimensions:{massG:15}}})),{ok:false,reason:'denied'});
+ });
+ assert.equal(sectionPassed,4);console.log('SECTION01_RESULT '+JSON.stringify({passed:sectionPassed,failed:0,notRun:0}));
+
+
 }finally{for(const c of clients)await c.end();if(started||attempted){if(started)await pg.stop();}rmSync(dir,{recursive:true,force:true});assert(!started||attempted);console.log('J03_C_CLEANUP PASS')}
