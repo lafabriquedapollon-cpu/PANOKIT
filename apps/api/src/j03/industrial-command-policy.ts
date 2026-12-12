@@ -1,32 +1,21 @@
-import {createHash} from 'node:crypto';
 import {IndustrialManagementModel,type Authority,type EvidenceVerifier,type Role,type Result} from './industrial-management';
-import {formatIdOk,grant,readError,summary,type ReadAuthority,type Summary} from './admin-read-policy';
+import {grant,readError,summary,type ReadAuthority,type Summary} from './admin-read-policy';
+import {parseIndustrialCommand,industrialCommandFingerprint,type IndustrialCommand as Command,type CommandAction,type CommandResult} from './industrial-write-contract';
+export type {CommandAction,CommandResult} from './industrial-write-contract';
 
 /** Single-process SOURCE_ONLY composition. Ports are trusted server-side placeholders.
  * No HTTP handler, identity issuer, durable receipt, database or publication capability. */
-export type CommandAction='edit'|'submit'|'approve'|'reject'|'withdraw';
 export type WriteCapability='replace_technical'|'replace_commercial'|'replace_evidence'|'submit'|'approve'|'reject'|'withdraw';
 export type WriteAuthority={authorizeCommand(credential:unknown,request:Readonly<{action:CommandAction;formatId:string;required:readonly WriteCapability[]}>):unknown};
 type Obj=Record<string,unknown>;
-type Command=Readonly<{commandId:string;formatId:string;expectedSequence:number;action:CommandAction;draft?:unknown;binding?:unknown;reason?:unknown}>;
 type Principal=Readonly<{actorId:string;role:Role;action:CommandAction;formatId:string}>;
 type Receipt=Readonly<{fingerprint:string;value:Summary}>;
-export type CommandResult=Readonly<{ok:true;receipt:Summary;replayed:boolean}|{ok:false;reason:'invalid'|'denied'|'conflict'|'unverified'|'unavailable'}>;
 const error=(reason:Extract<CommandResult,{ok:false}>['reason']):CommandResult=>Object.freeze({ok:false,reason});
 const plain=(x:unknown):x is Obj=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
 function exact(x:unknown,keys:readonly string[]):x is Obj {return plain(x)&&Reflect.ownKeys(x).length===keys.length&&keys.every(k=>{const d=Object.getOwnPropertyDescriptor(x,k);return !!d&&'value'in d&&d.enumerable;});}
 const actorOk=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const roles:Readonly<Record<CommandAction,Role>>={edit:'editor',submit:'editor',approve:'approver',reject:'approver',withdraw:'revoker'};
 const required:Readonly<Record<CommandAction,readonly WriteCapability[]>>=Object.freeze({edit:Object.freeze(['replace_technical','replace_commercial','replace_evidence'] as const),submit:Object.freeze(['submit'] as const),approve:Object.freeze(['approve'] as const),reject:Object.freeze(['reject'] as const),withdraw:Object.freeze(['withdraw'] as const)});
-const fields=['commandId','formatId','expectedSequence','action'];
-function parse(raw:unknown):Command|null {
- if(typeof raw!=='string'||raw.length>300000||Buffer.byteLength(raw,'utf8')>300000)return null;
- const v:unknown=JSON.parse(raw);if(JSON.stringify(v)!==raw||!plain(v)||typeof v.action!=='string'||!Object.hasOwn(roles,v.action))return null;
- const action=v.action as CommandAction;
- const keys=action==='edit'?[...fields,'draft']:action==='submit'?fields:action==='approve'?[...fields,'binding']:[...fields,'binding','reason'];
- if(!exact(v,keys)||typeof v.commandId!=='string'||! /^[a-zA-Z0-9_-]{16,64}$/.test(v.commandId)||!formatIdOk(v.formatId)||typeof v.expectedSequence!=='number'||!Number.isSafeInteger(v.expectedSequence)||v.expectedSequence<0||v.expectedSequence>4096||Object.is(v.expectedSequence,-0))return null;
- return Object.freeze(v) as Command;
-}
 function basePrincipal(port:Authority,credential:unknown,c:Command):Principal|null {
  const v=port.authorize(credential,c.action,c.formatId);
  return exact(v,['actorId','role','action','formatId'])&&actorOk(v.actorId)&&v.role===roles[c.action]&&v.action===c.action&&v.formatId===c.formatId?Object.freeze({actorId:v.actorId,role:roles[c.action],action:c.action,formatId:c.formatId}):null;
@@ -66,10 +55,10 @@ export class IndustrialCommandModel {
  execute(credential:unknown,raw:unknown):CommandResult {
   if(this.#busy)return error('unavailable');this.#busy=true;
   try {
-   let c:Command|null;try{c=parse(raw);}catch{return error('invalid');}if(!c)return error('invalid');
+   let c:Command|null;try{c=parseIndustrialCommand(raw);}catch{return error('invalid');}if(!c)return error('invalid');
    const p=authorized(this.#base,this.#write,credential,c);if(!p)return error('denied');
    // Scoped to actor + format; byte-exact request replay. Receipts are historical acknowledgements, not a current read.
-   const key=JSON.stringify([p.actorId,c.formatId,c.commandId]);const fingerprint=createHash('sha256').update('PANOKIT/J03/COMMAND/V1\0').update(raw as string).digest('hex');
+   const key=JSON.stringify([p.actorId,c.formatId,c.commandId]);const fingerprint=industrialCommandFingerprint(raw as string);
    const receipt=this.#receipts.get(key);
    if(receipt)return receipt.fingerprint===fingerprint?Object.freeze({ok:true,receipt:receipt.value,replayed:true}):error('conflict');
    if(this.#receipts.size>=4096)return error('unavailable');

@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PILOT_MODEL,REQUIRED_EVIDENCE} from './j03/industrial-admission';
 import {IndustrialCommandModel,type WriteAuthority,type WriteCapability,type CommandAction,type CommandResult} from './j03/industrial-command-policy';
+import {parseIndustrialCommand,industrialCommandFingerprint} from './j03/industrial-write-contract';
+import {createHash} from 'node:crypto';
 import type {Authority,EvidenceVerifier} from './j03/industrial-management';
 import type {ReadAuthority,ReadCapability} from './j03/admin-read-policy';
 function fixture(id='test-format-a',revision=1) {
@@ -57,3 +59,26 @@ test('D1C-28 missing versus wrong state both conflict for authorized action',()=
 
 test('D1C-29 detailed reads require summary independently',()=>{const {m,reads}=setup();ok(m.execute('ed',edit()));reads.delete('summary');for(const section of ['technical','commercial','evidence'])assert.deepEqual(m.adminDetail('rd',f,section),{ok:false,reason:'denied'});});
 test('D1C-30 mutation acknowledgment grants no right to read cost or evidence',()=>{const {m,reads}=setup();reads.delete('commercial');reads.delete('evidence');ok(m.execute('ed',edit()));for(const section of ['commercial','evidence'])assert.deepEqual(m.adminDetail('ed',f,section),{ok:false,reason:'denied'});assert(detail(m,'technical').data);});
+
+test('LOT2-D shared command wire contract preserves all five command envelopes',()=>{
+ const binding={revision:1,legacyDigest:'a'.repeat(64),digest:'b'.repeat(64)};
+ for(const raw of [edit(0,1,{}),cmd('submit',1,2),cmd('approve',2,3,{binding}),cmd('reject',2,4,{binding,reason:'TEST_ONLY'}),cmd('withdraw',3,5,{binding,reason:'TEST_ONLY'})]){
+  const parsed=parseIndustrialCommand(raw);assert.deepEqual(parsed,JSON.parse(raw));assert(Object.isFrozen(parsed));
+  assert.equal(industrialCommandFingerprint(raw),createHash('sha256').update('PANOKIT/J03/COMMAND/V1\0').update(raw).digest('hex'));
+ }
+});
+test('LOT2-D shared contract rejects caller authority and ambiguous request bytes',()=>{
+ const raw=edit(0,1,{});
+ for(const invalid of [null,{},raw+' ',raw.replace('"action":"edit"','"action":"edit","action":"edit"'),cmd('edit',0,1,{draft:{},actorId:'test-actor'}),cmd('edit',0,1,{draft:{},role:'editor'}),cmd('edit',0,1,{draft:{},capabilities:['replace_technical']}),cmd('submit',0,1,{binding:{}}),cmd('approve',1,1,{}),cmd('edit',4097,1,{draft:{}})]){
+  assert.equal(parseIndustrialCommand(invalid),null);
+ }
+ assert.notEqual(industrialCommandFingerprint(raw),industrialCommandFingerprint(edit(0,2,{})));
+});
+test('LOT2-D wire validity is not draft validity, permission or commit',()=>{
+ const raw=edit(0,1,{});
+ assert(parseIndustrialCommand(raw));
+ const {m}=setup();
+ bad(m.execute('rd',raw),'denied');
+ assert.deepEqual(m.adminDetail('rd',f,'summary'),{ok:false,reason:'missing'});
+ assert.equal(ok(m.execute('ed',raw)).receipt.orderable,false);
+});
