@@ -130,5 +130,45 @@ try{
  });
  assert.equal(sectionPassed,4);console.log('SECTION01_RESULT '+JSON.stringify({passed:sectionPassed,failed:0,notRun:0}));
 
+ // VALIDATION01 reuses the canonical existing E2 synthetic document fixture.
+ function completeFixture(id='test-format-a',revision=1) {
+  return {schema:'panokit-industrial-v2',legacy:{modelId:PILOT_MODEL,formatId:id,revision,widthMm:100,heightMm:80,depthMm:20,labelFr:'TEST uniquement',labelAr:'اختبار فقط',evidence:REQUIRED_EVIDENCE.map(kind=>({kind,privateRef:'TEST_ONLY_'+kind+'_0000',sha256:'a'.repeat(64)}))},manufacturer:{reference:'TEST_ONLY',documentVersion:'TEST-1',documentDate:'2026-01-01'},details:{dimensions:{widthToleranceMm:1,heightToleranceMm:1,depthToleranceMm:1,massG:50},bom:[{id:'test-b',partRef:'TEST_B',material:'TEST_ONLY',finish:'TEST_ONLY',quantity:2,unit:'piece'},{id:'test-a',partRef:'TEST_A',material:'TEST_ONLY',finish:'TEST_ONLY',quantity:1,unit:'piece'}],electrical:{lighting:'TEST_ONLY',supply:'TEST_ONLY',ratedVoltageMv:100,ratedPowerMw:100,use:'indoor'},mounting:{method:'TEST_ONLY',allowedSupports:'TEST_ONLY',installationInstructions:'TEST_ONLY',installerResponsibility:'TEST_ONLY'},artwork:{usableWidthMm:90,usableHeightMm:70,frArRules:'TEST_ONLY',logoRules:'TEST_ONLY'},packaging:{widthMm:120,heightMm:90,depthMm:25,grossMassG:60,transportConstraints:'TEST_ONLY'},commercial:{currency:'MAD',factoryCostMinor:123,leadMinDays:1,leadMaxDays:2,conditions:'TEST_ONLY'},quality:{inspection:'TEST_ONLY',acceptanceCriteria:'TEST_ONLY',afterSalesLimits:'TEST_ONLY'}}};
+}
+ const validationFormat='test-validation-pg';
+ await admin.query('insert into '+ns+'industrial_dossiers(format_id) values($1)',[validationFormat]);
+ await admin.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'contributor',ARRAY['replace_technical','replace_commercial','replace_evidence','submit']),($1,$3,'contributor',ARRAY['replace_technical'])",[validationFormat,actor,technicalActor]);
+ const submit=(sequence,id)=>JSON.stringify({commandId:id,formatId:validationFormat,expectedSequence:sequence,action:'submit'});
+ const vEdit=(sequence,id,draft)=>scoped(sequence,id,draft,'edit',validationFormat);
+ const readV=()=>admin.query('select sequence,revision,state from '+ns+'industrial_dossiers where format_id=$1',[validationFormat]).then(r=>r.rows[0]);
+ let validationPassed=0;
+ async function validationTest(name,fn){await fn();validationPassed++;console.log('VALIDATION01 '+JSON.stringify({name,status:'PASS'}));}
+ await validationTest('incomplete draft cannot submit; no state or event change',async()=>{
+  assert.equal((await sectionPort(actor).execute('TEST_ONLY',vEdit(0,'VALIDATION_EDIT_01',{}))).ok,true);
+  assert.deepEqual(await sectionPort(actor).execute('TEST_ONLY',submit(1,'VALIDATION_SUB_001')),{ok:false,reason:'invalid'});
+  assert.deepEqual(await readV(),{sequence:1,revision:1,state:'draft'});
+ });
+ await validationTest('complete draft submits exact revision with minimal receipt and replay',async()=>{
+  const doc=completeFixture(validationFormat,2);
+  const {modelId,formatId,revision,...legacy}=doc.legacy;
+  assert.equal((await sectionPort(actor).execute('TEST_ONLY',vEdit(1,'VALIDATION_EDIT_02',{legacy,manufacturer:doc.manufacturer,details:doc.details}))).ok,true);
+  const raw=submit(2,'VALIDATION_SUB_002');
+  assert.deepEqual(await sectionPort(technicalActor).execute('TEST_ONLY',raw),{ok:false,reason:'denied'});
+  const result=await sectionPort(actor).execute('TEST_ONLY',raw);
+  assert.deepEqual(result,{ok:true,receipt:{formatId:validationFormat,sequence:3,revision:2,state:'submitted',orderable:false},replayed:false});
+  assert.deepEqual(await sectionPort(actor).execute('TEST_ONLY',raw),{...result,replayed:true});
+  assert.deepEqual(await readV(),{sequence:3,revision:2,state:'submitted'});
+  assert.equal(Number(await scalar(admin,'select count(*) from '+ns+'industrial_revisions where format_id=$1',[validationFormat])),2);
+  assert.equal(await scalar(admin,'select legacy_digest from '+ns+'industrial_events where format_id=$1 and sequence=3',[validationFormat]),industrialDigest(doc.legacy));
+  const {industrialV2Digest}=req(join(process.env.J03_PORT,'../industrial-contract-v2.js'));
+  assert.equal(await scalar(admin,'select digest from '+ns+'industrial_events where format_id=$1 and sequence=3',[validationFormat]),industrialV2Digest(doc));
+ });
+ await validationTest('submitted revision cannot be edited; revoked submit cannot replay',async()=>{
+  assert.deepEqual(await sectionPort(actor).execute('TEST_ONLY',vEdit(3,'VALIDATION_EDIT_03',{})),{ok:false,reason:'conflict'});
+  await admin.query('update '+ns+'industrial_assignments set revoked_at=clock_timestamp() where format_id=$1 and actor_id=$2',[validationFormat,actor]);
+  assert.deepEqual(await sectionPort(actor).execute('TEST_ONLY',submit(2,'VALIDATION_SUB_002')),{ok:false,reason:'denied'});
+  assert.deepEqual(await readV(),{sequence:3,revision:2,state:'submitted'});
+ });
+ assert.equal(validationPassed,3);console.log('VALIDATION01_RESULT '+JSON.stringify({passed:validationPassed,failed:0,notRun:0}));
+
 
 }finally{for(const c of clients)await c.end();if(started||attempted){if(started)await pg.stop();}rmSync(dir,{recursive:true,force:true});assert(!started||attempted);console.log('J03_C_CLEANUP PASS')}

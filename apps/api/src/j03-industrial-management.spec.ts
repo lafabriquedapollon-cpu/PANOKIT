@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PILOT_MODEL,REQUIRED_EVIDENCE} from './j03/industrial-admission';
-import {IndustrialManagementModel,type Authority,type EvidenceVerifier,type Result,type View} from './j03/industrial-management';
+import {IndustrialManagementModel,prepareIndustrialSubmission,parseDraft,draftFingerprint,planIndustrialReview,hasIndependentPositiveReview,type Authority,type EvidenceVerifier,type Result,type View} from './j03/industrial-management';
 import {industrialV2Digest,matchesFutureTariffBinding,diagnoseIndustrialV2,parseIndustrialV2} from './j03/industrial-contract-v2';
 function fixture(id='test-format-a',revision=1) {
   return {schema:'panokit-industrial-v2',legacy:{modelId:PILOT_MODEL,formatId:id,revision,widthMm:100,heightMm:80,depthMm:20,labelFr:'TEST uniquement',labelAr:'اختبار فقط',evidence:REQUIRED_EVIDENCE.map(kind=>({kind,privateRef:'TEST_ONLY_'+kind+'_0000',sha256:'a'.repeat(64)}))},manufacturer:{reference:'TEST_ONLY',documentVersion:'TEST-1',documentDate:'2026-01-01'},details:{dimensions:{widthToleranceMm:1,heightToleranceMm:1,depthToleranceMm:1,massG:50},bom:[{id:'test-b',partRef:'TEST_B',material:'TEST_ONLY',finish:'TEST_ONLY',quantity:2,unit:'piece'},{id:'test-a',partRef:'TEST_A',material:'TEST_ONLY',finish:'TEST_ONLY',quantity:1,unit:'piece'}],electrical:{lighting:'TEST_ONLY',supply:'TEST_ONLY',ratedVoltageMv:100,ratedPowerMw:100,use:'indoor'},mounting:{method:'TEST_ONLY',allowedSupports:'TEST_ONLY',installationInstructions:'TEST_ONLY',installerResponsibility:'TEST_ONLY'},artwork:{usableWidthMm:90,usableHeightMm:70,frArRules:'TEST_ONLY',logoRules:'TEST_ONLY'},packaging:{widthMm:120,heightMm:90,depthMm:25,grossMassG:60,transportConstraints:'TEST_ONLY'},commercial:{currency:'MAD',factoryCostMinor:123,leadMinDays:1,leadMaxDays:2,conditions:'TEST_ONLY'},quality:{inspection:'TEST_ONLY',acceptanceCriteria:'TEST_ONLY',afterSalesLimits:'TEST_ONLY'}}};
@@ -83,4 +83,29 @@ test('LOT2-D document diagnosis is not approval and cannot mutate history',async
  assert.deepEqual(diagnoseIndustrialV2(fixture()),{valid:true});
  assert.equal(good(m.inspect('rd',fmt)).sequence,d.sequence);
  assert.deepEqual(await m.publicFormats(),[]);
+});
+
+test('VALIDATION01 exact stored revision and canonical business digest',()=>{
+ const raw=draft(),canonical=parseDraft(raw),digest=draftFingerprint(canonical);
+ const b=prepareIndustrialSubmission(fmt,1,raw,digest);
+ assert(b);assert.equal(b.digest,industrialV2Digest(fixture()));
+ assert.throws(()=>prepareIndustrialSubmission(fmt,1,raw,'0'.repeat(64)));
+ assert.equal(prepareIndustrialSubmission(fmt,1,{},draftFingerprint(parseDraft({}))),null);
+});
+test('VALIDATION01 independent review bound to exact revision, distinct from contributors and submitter',()=>{
+ const raw=draft();const binding=prepareIndustrialSubmission(fmt,1,raw,draftFingerprint(parseDraft(raw)));assert(binding);
+ const ctx={binding,contributors:['author-1','author-2'],submitter:'submitter-1'};
+ const positive=planIndustrialReview(ctx,'controller-1',binding,'positive');assert(positive);
+ assert(hasIndependentPositiveReview(ctx,'approver-1',positive));
+ for(const who of ['author-1','author-2','submitter-1','controller-1'])assert.equal(hasIndependentPositiveReview(ctx,who,positive),false);
+ for(const who of ctx.contributors.concat(ctx.submitter))assert.equal(planIndustrialReview(ctx,who,binding,'positive'),null);
+ for(const changed of [{...binding,revision:2},{...binding,formatId:'other'},{...binding,digest:'0'.repeat(64)},{...binding,legacyDigest:'0'.repeat(64)}]){
+  assert.equal(planIndustrialReview(ctx,'controller-1',changed,'positive'),null);
+  assert.equal(hasIndependentPositiveReview(ctx,'approver-1',{...positive,...changed}),false);
+ }
+ const correction=planIndustrialReview(ctx,'controller-1',binding,'correction','TEST correction');assert(correction);
+ assert.equal(hasIndependentPositiveReview(ctx,'approver-1',correction),false);
+ assert.equal(planIndustrialReview(ctx,'controller-1',binding,'correction',''),null);
+ assert.equal(planIndustrialReview(ctx,'controller-1',binding,'positive','unexpected'),null);
+ assert.equal(hasIndependentPositiveReview(ctx,'approver-1',null),false);
 });

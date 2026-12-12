@@ -68,10 +68,42 @@ export function mergeTechnicalDraftPatch(previous:unknown,input:unknown):Draft {
  return parseDraft(merge(before,patch as Json));
 }
 
-function complete(formatId:string,r:Revision):IndustrialV2|null {
+function complete(formatId:string,r:Pick<Revision,'draft'|'revision'>):IndustrialV2|null {
  return parseIndustrialV2({schema:'panokit-industrial-v2',legacy:{...(r.draft.legacy as Obj),modelId:PILOT_MODEL,formatId,revision:r.revision},manufacturer:r.draft.manufacturer,details:r.draft.details});
 }
 function digests(d:IndustrialV2){return Object.freeze({formatId:d.legacy.formatId,revision:d.legacy.revision,legacyDigest:industrialDigest(d.legacy),digest:industrialV2Digest(d)});}
+/** Candidate submission: the exact stored draft must still match its digest.
+ * This is domain validation, not session verification or approval. */
+export function prepareIndustrialSubmission(formatId:string,revision:number,raw:unknown,storedDigest:unknown) {
+ if(!id(formatId)||!uint(revision)||revision<1||revision>1024)throw Error('invalid stored identity');
+ const draft=parseDraft(raw);
+ if(draftFingerprint(draft)!==storedDigest)throw Error('invalid draft history');
+ const doc=complete(formatId,{revision,draft});
+ return doc?digests(doc):null;
+}
+export type IndustrialReviewBinding=Readonly<{formatId:string;revision:number;legacyDigest:string;digest:string}>;
+export type IndustrialReviewContext=Readonly<{binding:IndustrialReviewBinding;contributors:readonly string[];submitter:string}>;
+/** Pure domain check for a review of the exact submitted revision. No capability
+ * is granted here; the future caller must load all context from locked storage. */
+export function planIndustrialReview(context:IndustrialReviewContext,controller:string,binding:unknown,decision:unknown,reason?:unknown) {
+ const b=context.binding;
+ if(!id(b.formatId)||!uint(b.revision)||b.revision<1||b.revision>1024||!hash(b.legacyDigest)||!hash(b.digest)||
+    !actor(context.submitter)||context.contributors.length===0||!context.contributors.every(actor)||!actor(controller)||
+    context.submitter===controller||context.contributors.includes(controller))return null;
+ if(!exact(binding,['formatId','revision','legacyDigest','digest'])||binding.formatId!==b.formatId||
+    binding.revision!==b.revision||binding.legacyDigest!==b.legacyDigest||binding.digest!==b.digest)return null;
+ if(decision!=='positive'&&decision!=='correction')return null;
+ if(decision==='positive'?reason!==undefined:!str(reason))return null;
+ return Object.freeze({...b,controller,decision,reason:decision==='correction'?reason as string:null});
+}
+/** Review is a necessary condition only, never an approval or evidence proof.
+ * The caller must supply the authoritative current review under the dossier lock. */
+export function hasIndependentPositiveReview(context:IndustrialReviewContext,approver:string,currentReview:unknown):boolean {
+ if(!actor(approver)||context.submitter===approver||context.contributors.includes(approver)||
+    !exact(currentReview,['formatId','revision','legacyDigest','digest','controller','decision','reason'])||
+    !actor(currentReview.controller)||currentReview.controller===approver||currentReview.decision!=='positive'||currentReview.reason!==null)return false;
+ return planIndustrialReview(context,currentReview.controller,{formatId:currentReview.formatId,revision:currentReview.revision,legacyDigest:currentReview.legacyDigest,digest:currentReview.digest},'positive')!==null;
+}
 const last=<T>(a:readonly T[]):T=>a[a.length-1];
 function view(formatId:string,r:RecordState):View {const e=last(r.events),v=last(r.revisions);return Object.freeze({formatId,sequence:r.sequence,revision:v.revision,state:e.state,draft:v.draft,legacyDigest:e.legacyDigest,digest:e.digest});}
 const ok=(value:View):Result=>Object.freeze({ok:true,value});
