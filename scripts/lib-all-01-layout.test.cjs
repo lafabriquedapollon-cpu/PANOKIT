@@ -106,3 +106,21 @@ test('R7: NOT-04 keeps both full identities and a separate notarial designation'
  assert.ok(ns.some(n=>n.props['data-studio-secondary']==='title'&&n.text==='OFFICE NOTARIAL'));
  assert.equal(f.adapt,false);
 });
+
+test('R8: NOT-01 gives each identity its full own line and keeps the notarial title',()=>{
+ for(const lang of ['fr','ar']){
+  const f=liberalFace('LIB-NOT-01',{...blank,fr:'AMINE TEST',ar:'أمين اختبار'},lang);
+  const ns=walk(f.nodes);
+  assert.deepEqual(ns.filter(n=>n.props['data-studio-name']==='line').map(n=>n.text),['AMINE TEST','أمين اختبار']);
+  assert.ok(ns.some(n=>n.props['data-studio-secondary']==='title'&&n.text===(lang==='fr'?'NOTAIRE':'موثق')));
+  assert.equal(f.adapt,false);
+ }
+});
+test('R8: EXP-03 enlarges names only when side fields do not need their reserved zones',()=>{
+ const data={...blank,fr:'AMINE TEST',ar:'أمين اختبار'};
+ const names=f=>walk(f.nodes).filter(n=>n.props['data-studio-name']==='line');
+ const open=names(liberalFace('LIB-EXP-03',data,'fr'));
+ const occupied=names(liberalFace('LIB-EXP-03',{...data,phone:'0600000000',detail:'MENTION TEST'},'fr'));
+ assert.ok(Number(open[0].props.fontSize)>Number(occupied[0].props.fontSize));
+ assert.ok(Number(open[1].props.fontSize)>Number(occupied[1].props.fontSize));
+});

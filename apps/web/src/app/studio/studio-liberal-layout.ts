@@ -12,12 +12,12 @@ export function liberalNeedsAdaptation(data:LiberalIdentity){return dentalNeedsA
 export function liberalActivityMissing(model:LiberalModel,data:LiberalIdentity){return liberalDefinition(model).profession==='AUT'&&!safe(data.activityFr)&&!safe(data.activityAr);}
 // Keep the source layout units, with conservative sizing for new glyph runs. Never shorten user names.
 function fitted(value:string,max:number,width:number,spacing:number,name=false){const units=Array.from(value).reduce((s,c)=>s+(/[MW@]/u.test(c)?1.18:/[ilI1 .-]/u.test(c)?.53:arabic.test(c)?(name?.88:1.0):/[A-Za-z0-9]/u.test(c)?(name?.80:.98):1.2),0);return Math.max(.5,Math.min(max,(width-Math.max(0,Array.from(value).length-1)*Math.max(0,spacing))/Math.max(1,units)));}
-function textNode(node:VectorNode,value:string,width:number,y:number,max:number,language:'fr'|'ar'):RenderNode{
+function textNode(node:VectorNode,value:string,width:number,y:number,max:number,language:'fr'|'ar',emphasis=false):RenderNode{
   const p={...node.props};const isAr=language==='ar'||arabic.test(value);
   const spacing=isAr?0:Number(p.letterSpacing??0);p.letterSpacing=spacing;
   if(isAr){if(p.textAnchor==='start')p.x=Number(p.x)+width;p.direction='rtl';p.xmlLang='ar';p.fontFamily="'Noto Sans Arabic', Arial, sans-serif";}
   else {p.direction='ltr';p.xmlLang='fr';p.fontFamily=String(p.fontFamily??'Arial')+', Arial, sans-serif';}
-  p.unicodeBidi='plaintext';p.y=y;p.fontSize=fitted(value,max,width,spacing,node.slot?.kind==='name');
+  p.unicodeBidi='plaintext';p.y=y;p.fontSize=fitted(value,max,width,spacing,node.slot?.kind==='name'||emphasis);
   if(node.slot?.kind==='name')p['data-studio-name']='line';
   else if(node.slot?.kind==='title'||node.slot?.kind==='optional')p['data-studio-secondary']=node.slot.kind==='title'?'title':node.slot.field;
   return {tag:'text',props:p,text:value};
@@ -36,21 +36,21 @@ const proofInk: Partial<Record<LiberalModel,Readonly<Record<number,string>>>>={
 type IdentityZone=readonly [x:number,width:number,frBaseline:number,arBaseline:number,maxSize:number,weight:number];
 const proofIdentityZone: Partial<Record<LiberalModel,IdentityZone>>={
  'LIB-KIN-03':[724,820,118,192,57,700],
- 'LIB-AVO-01':[455,730,150,238,58,500],
+ 'LIB-AVO-01':[455,730,150,238,58,600],
  'LIB-AVO-02':[490,590,150,238,58,600],
  'LIB-AVO-03':[770,790,140,197,40,700],
  'LIB-AVO-04':[270,455,155,237,50,800],
  'LIB-NOT-02':[600,1100,112,202,58,800],
  'LIB-NOT-04':[510,760,150,235,52,700],
- 'LIB-ARC-01':[210,375,150,238,55,500],
+ 'LIB-ARC-01':[245,420,145,238,62,600],
  'LIB-ARC-02':[245,430,150,238,56,600],
- 'LIB-ARC-03':[799,730,145,230,48,700],
+ 'LIB-ARC-03':[799,730,145,238,54,700],
  'LIB-EXP-01':[700,880,85,150,43,700],
  'LIB-EXP-02':[256,460,150,235,55,700],
  'LIB-EXP-03':[612,400,120,205,55,600],
  'LIB-EXP-04':[268,460,160,240,50,750],
  'LIB-CON-01':[731,720,125,205,54,700],
- 'LIB-CON-02':[530,360,125,205,52,650],
+ 'LIB-CON-02':[540,390,125,215,57,700],
  'LIB-AUT-03':[444,485,135,216,50,600],
 };
 const graphic=(n:VectorNode):RenderNode=>({tag:n.tag,props:n.props,text:n.text,children:n.children?.map(graphic)});
@@ -66,6 +66,9 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
  const fallbackLogo=!!logo&&!definition.mark;
  const choose=lang==='ar'?(names.ar?'ar':names.fr?'fr':'ar'):(names.fr?'fr':names.ar?'ar':'fr');
  const nodes:RenderNode[]=[];
+ // A centered composition can use the vacant side columns only when their optional fields are empty.
+ const exp3Open=model==='LIB-EXP-03'&&![data.detail,data.detail2,data.phone,data.website].some(v=>!!safe(v));
+ const exp1Open=model==='LIB-EXP-01'&&![data.detail,data.phone,data.email,data.website].some(v=>!!safe(v));
  for(const [index,source] of definition.nodes.entries()){
   // Do not mutate the source registry; only the configured face gets this palette.
   const ink=untouched?undefined:proofInk[model]?.[index];
@@ -142,9 +145,14 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
     }else if(model==='LIB-KIN-04'){
      rendered=textNode(node,value,1100,k==='ar'?150:279,54,k);
      const titleSlot:VectorNode={...node,slot:{kind:'title',width:1100,language:k,ar:''},props:{...node.props,fontWeight:'600'}};
-     const role=k==='ar'?'عيادة الترويض الطبي':'CABINET DE KINÉSITHÉRAPIE';
+     const role=k==='ar'?'الترويض الطبي':'KINÉSITHÉRAPIE';
      // R5 Chromium mobile: reserve 14 additional SVG units above the Arabic name.
-     nodes.push(textNode(titleSlot,role,1100,k==='ar'?70:216,38,k));
+     nodes.push(textNode(titleSlot,role,1100,k==='ar'?66:214,42,k));
+    }else if(model==='LIB-EXP-03'&&two&&exp3Open){
+     const identity={...node,props:{...node.props,fontWeight:'700'}};
+     rendered=textNode(identity,value,780,k==='fr'?110:200,62,k);
+    }else if(model==='LIB-EXP-01'&&two&&exp1Open){
+     rendered=textNode({...node,props:{...node.props,x:700,textAnchor:'middle',letterSpacing:1}},value,880,k==='fr'?108:196,58,k);
     }else if(two&&proofIdentityZone[model]){
      const [x,width,fy,ay,cap,weight]=proofIdentityZone[model]!;
      const adjusted={...node,props:{...node.props,x,textAnchor:'middle',fontWeight:weight}};
@@ -152,7 +160,12 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
     }else if(model==='LIB-ARC-04'&&two){
      rendered=textNode(node,composed,slot.width,k==='fr'?151:231,50,k);
     }else if(model==='LIB-NOT-01'&&two){
-     rendered=textNode(node,composed,slot.width,k==='fr'?145:237,56,k);
+     const identity={...node,props:{...node.props,fontWeight:'600'}};
+     rendered=textNode(identity,value,1000,k==='fr'?112:201,64,k);
+     if(i===keys.length-1){
+      const roleNode:VectorNode={...node,slot:{kind:'title',width:950,language:choose,ar:'موثق'},props:{...node.props,fontWeight:'400',letterSpacing:2}};
+      nodes.push(textNode(roleNode,choose==='ar'?'موثق':'NOTAIRE',950,296,46,choose));
+     }
     }else{
      rendered=textNode(node,composed,slot.width,two?y-max*.54+i*max*.59+delta:y,size,k);
     }
@@ -179,10 +192,11 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
    if(value){
     const topAvocat=model==='LIB-AVO-03'&&index===4;
     const notaireTitle=model==='LIB-NOT-03'&&(index===5||index===6);
-    const titleY=topAvocat?y-(k==='ar'?14:6):notaireTitle?110:model==='LIB-KIN-01'?205:model==='LIB-KIN-02'?183:model==='LIB-KIN-03'?269:model==='LIB-NOT-02'?302:model==='LIB-EXP-01'?222:model==='LIB-EXP-03'?294:model==='LIB-CON-01'?290:model==='LIB-CON-02'?192:model==='LIB-AVO-01'?(index===3?146:229):y;
-    const titleMax=topAvocat?max*.90:notaireTitle?54:model==='LIB-KIN-01'||model==='LIB-KIN-02'?43:model==='LIB-EXP-03'?43:model==='LIB-ARC-03'?30:model==='LIB-AVO-01'?44:max;
+    const titleY=topAvocat?y-(k==='ar'?14:6):notaireTitle?110:model==='LIB-KIN-01'?205:model==='LIB-KIN-02'?183:model==='LIB-KIN-03'?269:model==='LIB-NOT-02'?302:model==='LIB-EXP-01'?(exp1Open?282:222):model==='LIB-EXP-03'?300:model==='LIB-CON-01'?290:model==='LIB-CON-02'?192:model==='LIB-AVO-01'?(index===3?146:229):y;
+    const titleMax=topAvocat?max*.90:notaireTitle?60:model==='LIB-KIN-01'||model==='LIB-KIN-02'?(!safe(data.detail)?50:43):model==='LIB-EXP-03'?(exp3Open?53:43):model==='LIB-EXP-01'&&exp1Open?52:model==='LIB-ARC-03'?35:model==='LIB-AVO-01'?48:max;
     const titleNode=model==='LIB-EXP-01'?{...node,props:{...node.props,x:700,textAnchor:'middle'}}:model==='LIB-CON-02'||model==='LIB-ARC-01'?{...node,props:{...node.props,fontWeight:'600'}}:node;
-    nodes.push(textNode(titleNode,value,model==='LIB-CON-02'?420:slot.width,titleY,titleMax,k));
+    const titleWidth=exp3Open?760:notaireTitle&&!safe(data.detail)?690:model==='LIB-CON-02'?420:slot.width;
+    nodes.push(textNode(titleNode,value,titleWidth,titleY,titleMax,k,model==='LIB-KIN-01'||model==='LIB-KIN-02'||model==='LIB-ARC-03'));
    }
   }else{
    const k=slot.language==='both'?choose:slot.language;
@@ -191,12 +205,12 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
    if(slot.field==='activity'&&slot.language==='both'&&!value)value=safe(data.activityFr)||safe(data.activityAr);
    if(value){
     if(model==='LIB-AUT-03'&&index===8)continue; // The existing right column carries the activity; avoid repeating it.
-    const optionalY=model==='LIB-KIN-01'&&slot.field==='detail'?263:model==='LIB-AVO-03'&&index===6?252:model==='LIB-EXP-01'&&index===8?270:model==='LIB-CON-02'&&index===6?288:model==='LIB-AUT-03'&&index===9&&!safe(data.detail)&&!safe(data.website)?160:model==='LIB-AUT-04'&&index===2?188:y;
-    const optionalMax=model==='LIB-KIN-01'&&slot.field==='detail'?32:model==='LIB-AVO-03'&&index===6?31:model==='LIB-CON-02'&&index===6?36:model==='LIB-AUT-04'&&index===2?45:model==='LIB-AUT-03'&&index===9?48:max;
+    const optionalY=model==='LIB-KIN-01'&&slot.field==='detail'?263:model==='LIB-AVO-03'&&index===6?252:model==='LIB-EXP-01'&&index===8?270:model==='LIB-CON-02'&&index===6?288:model==='LIB-AUT-03'&&index===9&&!safe(data.detail)&&!safe(data.website)?160:model==='LIB-AUT-04'&&index===2?192:y;
+    const optionalMax=model==='LIB-KIN-01'&&slot.field==='detail'?32:model==='LIB-AVO-03'&&index===6?31:model==='LIB-CON-02'&&index===6?36:model==='LIB-AUT-04'&&index===2?50:model==='LIB-AUT-03'&&index===9?50:max;
     const optionalNode=model==='LIB-EXP-01'&&index===8?{...node,props:{...node.props,x:700,textAnchor:'middle'}}:node;
     const activityEmphasis=(model==='LIB-AUT-03'||model==='LIB-AUT-04')&&slot.field==='activity';
     const emphasized=activityEmphasis?{...optionalNode,props:{...optionalNode.props,fontWeight:'700'}}:optionalNode;
-    const rendered=textNode(emphasized,value,slot.width,optionalY,optionalMax,arabic.test(value)?'ar':'fr');if(Number(rendered.props.fontSize)<Math.min(14,max*.45))adapt=true;nodes.push(rendered);}
+    const rendered=textNode(emphasized,value,slot.width,optionalY,optionalMax,arabic.test(value)?'ar':'fr',activityEmphasis);if(Number(rendered.props.fontSize)<Math.min(14,max*.45))adapt=true;nodes.push(rendered);}
   }
  }
  // Personalized PHA-01 monogram is an explicit decorative initial, not a logo.
