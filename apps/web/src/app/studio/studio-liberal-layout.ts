@@ -213,7 +213,9 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
     // Use vacant vertical room for two balanced activity lines, not squeezed lettering.
     // Preserve every character and do not take the space reserved for populated optional fields.
     const openActivity=activityEmphasis&&(model==='LIB-AUT-03'?!safe(data.detail)&&!safe(data.website):!safe(data.detail));
-    const cut=value.lastIndexOf(' ',Math.ceil(value.length/2));
+    const middle=Math.ceil(value.length/2);
+    const before=value.lastIndexOf(' ',middle),after=value.indexOf(' ',middle);
+    const cut=before>0&&(after<0||middle-before<=after-middle)?before:after;
     const activityLang=arabic.test(value)?'ar':'fr';
     if(openActivity&&cut>0&&cut<value.length-1&&fitted(value,50,slot.width,0,true)<44){
      const parts=[value.slice(0,cut+1),value.slice(cut+1)];
