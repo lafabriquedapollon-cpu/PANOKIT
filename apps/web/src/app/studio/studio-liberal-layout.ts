@@ -129,7 +129,8 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
      rendered=textNode(node,value,1100,k==='ar'?126:255,54,k);
      const titleSlot:VectorNode={...node,slot:{kind:'title',width:1100,language:k,ar:''},props:{...node.props,fontWeight:'600'}};
      const role=k==='ar'?'عيادة الترويض الطبي':'CABINET DE KINÉSITHÉRAPIE';
-     nodes.push(textNode(titleSlot,role,1100,k==='ar'?60:192,38,k));
+     // R5 Chromium mobile: reserve 14 additional SVG units above the Arabic name.
+     nodes.push(textNode(titleSlot,role,1100,k==='ar'?46:192,38,k));
     }else if(two&&proofIdentityZone[model]){
      const [x,width,fy,ay,cap,weight]=proofIdentityZone[model]!;
      const adjusted={...node,props:{...node.props,x,textAnchor:'middle',fontWeight:weight}};

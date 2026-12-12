@@ -74,3 +74,12 @@ test('R4: empty decorative logo frame uses a single initial only when enabled, n
   assert.ok(!on.some(n=>n.tag==='image'),id);
  }
 });
+
+test('R6 KIN-04: Arabic professional title has its own vertical zone above the name',()=>{
+ const f=liberalFace('LIB-KIN-04',{...blank,fr:'AMINE TEST',ar:'أمين اختبار'},'ar');
+ const name=walk(f.nodes).find(n=>n.props['data-studio-name']==='line'&&n.props.xmlLang==='ar');
+ const title=walk(f.nodes).find(n=>n.props['data-studio-secondary']==='title'&&n.props.xmlLang==='ar');
+ assert.ok(name&&title);
+ assert.ok(Number(name.props.y)-Number(title.props.y)>=80);
+ assert.equal(f.adapt,false);
+});
