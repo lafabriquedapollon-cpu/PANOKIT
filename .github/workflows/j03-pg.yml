@@ -1,7 +1,7 @@
 name: J03 industrial PostgreSQL LAB (no deploy)
 on:
   push:
-    branches: [feature/j03-pg-20261127, main, quality/main-ci-20261127]
+    branches: [feature/j03-pg-20261127, main, quality/main-ci-20261127, feature/lot2-dev-auth-20261212]
   pull_request:
     branches: [feature/j03-industrial-20261127, main]
 permissions:
@@ -22,12 +22,21 @@ jobs:
         with:
           node-version: "24.13.1"
       - name: Exact inactive LAB boundary
-        if: (github.event_name == 'push' && github.ref_name != 'main' && github.ref_name != 'quality/main-ci-20261127') || (github.event_name == 'pull_request' && github.base_ref != 'main')
+        if: (github.event_name == 'push' && github.ref_name != 'main' && github.ref_name != 'quality/main-ci-20261127' && github.ref_name != 'feature/lot2-dev-auth-20261212') || (github.event_name == 'pull_request' && github.base_ref != 'main')
         run: |
           set -euo pipefail
           git merge-base --is-ancestor ad66a336a8a30666753e48627afe5b7b9dc6ff72 HEAD
           git diff --exit-code ad66a336a8a30666753e48627afe5b7b9dc6ff72 HEAD -- apps/web apps/api/src/app.module.ts apps/api/src/main.ts pnpm-lock.yaml
           test "$(git diff --name-only ad66a336a8a30666753e48627afe5b7b9dc6ff72 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/j03-pg.yml apps/api/security/j03/industrial-lab.sql apps/api/security/j03/industrial-lab.mjs apps/api/src/j03/industrial-pg-port.ts docs/j03-industrial-pg.md | LC_ALL=C sort)"
+      - name: Verify exact DEV-AUTH candidate scope
+        if: github.event_name == 'push' && github.ref_name == 'feature/lot2-dev-auth-20261212'
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 6f528d593d37623cff80f6ba329d51d70cf834e6 HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git diff --name-only 6f528d593d37623cff80f6ba329d51d70cf834e6 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/j03-pg.yml apps/api/security/j03/dev_auth_foundation.CANDIDATE.sql apps/api/security/j03/industrial-lab.mjs apps/api/security/j03/qualify_acl.TEST_ONLY.sql | LC_ALL=C sort)"
+          test "$(git hash-object apps/api/security/j03/dev_auth_foundation.CANDIDATE.sql)" = 0fbcd79a7db2dea63e14ae0862c596b130d11c77
+          test "$(git hash-object apps/api/security/j03/qualify_acl.TEST_ONLY.sql)" = 9e9142c158c94dd19971192711b3afdd9a61b466
       - name: Verify approved J05 integration scope (legacy regression continues)
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/j05-r2-p0-20261127'
         run: |

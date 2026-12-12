@@ -384,5 +384,85 @@ try{
  });
  assert.equal(authPassed,4);console.log('AUTH01_RESULT '+JSON.stringify({passed:authPassed,failed:0,notRun:0}));
 
+ // DEV-AUTH ACL qualification: same disposable loopback PG17 cluster, isolated
+ // database so the historical candidate and its approval regressions stay intact.
+ // Auth schema/API roles below are TEST_ONLY stand-ins, not native Supabase proof.
+ let aclPassed=0;
+ async function aclTest(name,fn){await fn();aclPassed++;console.log('DEV_AUTH_ACL '+JSON.stringify({name,status:'PASS'}));}
+ const aclDb='panokit_j03_dev_auth_test_only';
+ const aclRole='panokit_industrial_runtime_dev',aclLogin='j03_dev_auth_fixture_login';
+ const aclAdmin=await connect('postgres',pw,'postgres');
+ assert.equal(await scalar(aclAdmin,"select count(*)::int from pg_roles where rolname in ('anon','authenticated','service_role','panokit_industrial_runtime_dev','j03_dev_auth_fixture_login')"),0);
+ await aclAdmin.query('create database '+aclDb);
+ for(const r of ['anon','authenticated','service_role'])await aclAdmin.query('create role '+r+' nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls');
+ const ac=await connect('postgres',pw,aclDb);
+ await ac.query('revoke connect,temporary on database '+aclDb+' from public; revoke create on schema public from public; create schema auth; create table auth.users(id uuid primary key); create table auth.sessions(id uuid primary key); revoke all on schema auth from public;');
+ await aclTest('01 exact foundation and ACL script, rollback',async()=>{
+  await ac.query(readFileSync(new URL('./dev_auth_foundation.CANDIDATE.sql',import.meta.url),'utf8'));
+  assert.equal(await scalar(ac,"select count(*)::int from pg_auth_members m join pg_roles r on r.oid=m.roleid where r.rolname=$1",[aclRole]),0);
+  await ac.query(readFileSync(new URL('./qualify_acl.TEST_ONLY.sql',import.meta.url),'utf8'));
+  assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_dossiers'),0);
+  assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_revisions'),0);
+ });
+ // Test credential exists only inside this temporary CI cluster. Never output it.
+ const aclPw=randomBytes(32).toString('hex');
+ await aclAdmin.query("create role "+aclLogin+" login noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls password '"+aclPw+"'");
+ await aclAdmin.query('grant '+aclRole+' to '+aclLogin);
+ await ac.query('grant connect on database '+aclDb+' to '+aclLogin);
+ const aclConnect=async()=>{
+  const c=await connect(aclLogin,aclPw,aclDb);
+  await c.query('set role '+aclRole);
+  const who=(await c.query('select session_user,current_user')).rows[0];
+  assert.equal(who.session_user,aclLogin);assert.equal(who.current_user,aclRole);
+  return c;
+ };
+ const aclFormat='test-only-dev-auth-port',aclActor='11111111-1111-4111-8111-111111111111';
+ await ac.query('insert into '+ns+'industrial_dossiers(format_id) values($1)',[aclFormat]);
+ await ac.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'contributor',ARRAY['replace_technical','replace_commercial','replace_evidence'])",[aclFormat,aclActor]);
+ const aclPort=createIndustrialPgDraftPort({async connect(){const c=await aclConnect();return {query:(q,a)=>c.query(q,a),async release(){await c.end();clients.splice(clients.indexOf(c),1);}};}},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?aclActor:null;},async checkVerifiedActor(_tx,who){return who===aclActor;}});
+ const aclCommand=(seq,id,label)=>JSON.stringify({commandId:id,formatId:aclFormat,expectedSequence:seq,action:'edit',draft:{legacy:{labelFr:label}}});
+ const aclRaw=aclCommand(0,'TEST_ACL_PORT_0001','TEST_ONLY');
+ await aclTest('02 existing port under independent non-admin login and replay',async()=>{
+  assert.deepEqual(await aclPort.execute('INVALID',aclRaw),{ok:false,reason:'denied'});
+  const got=await aclPort.execute('TEST_ONLY',aclRaw);assert.deepEqual(got,{ok:true,receipt:{formatId:aclFormat,sequence:1,revision:1,state:'draft',orderable:false},replayed:false});
+  assert.deepEqual(await aclPort.execute('TEST_ONLY',aclRaw),{...got,replayed:true});
+  assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_receipts'),1);
+ });
+ await aclTest('03 concurrent CAS and append-only constraints',async()=>{
+  const rs=await Promise.all([aclPort.execute('TEST_ONLY',aclCommand(1,'TEST_ACL_PORT_0002','TEST_A')),aclPort.execute('TEST_ONLY',aclCommand(1,'TEST_ACL_PORT_0003','TEST_B'))]);
+  assert.equal(rs.filter(r=>r.ok).length,1);assert.equal(rs.filter(r=>!r.ok&&r.reason==='conflict').length,1);
+  const c=await aclConnect();
+  for(const t of ['revisions','events','reviews','receipts']){await denied(()=>c.query('delete from '+ns+'industrial_'+t));await denied(()=>c.query('truncate '+ns+'industrial_'+t));}
+  await denied(()=>c.query('update '+ns+'industrial_revisions set draft=\'{}\''));
+  await denied(()=>c.query('insert into '+ns+"industrial_dossiers(format_id) values('test-only-forbidden')"));
+  await denied(()=>c.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility) values('test-only-dev-auth-port','22222222-2222-4222-8222-222222222222','approver')"));
+  assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_revisions'),2);
+ });
+ await aclTest('04 generated review identity and rollback',async()=>{
+  const c=await aclConnect();await c.query('begin');
+  try{
+   const sequence=3,revision=2,digest='a'.repeat(64),controller='22222222-2222-4222-8222-222222222222';
+   await c.query('insert into '+ns+"industrial_events(format_id,sequence,revision,state,actor_id,legacy_digest,digest) values($1,$2,$3,'submitted',$4,$5,$5)",[aclFormat,sequence,revision,controller,digest]);
+   const review=await scalar(c,'insert into '+ns+"industrial_reviews(format_id,revision,controller,event_sequence,legacy_digest,digest,decision) values($1,$2,$3,$4,$5,$5,'positive') returning review_id",[aclFormat,revision,controller,sequence,digest]);
+   assert(Number(review)>0);
+  }finally{await c.query('rollback');}
+  assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_reviews'),0);
+  assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_events'),2);
+ });
+ await aclTest('05 assignment lock serializes revocation, replay then denied',async()=>{
+  const c=await aclConnect();await c.query('begin');
+  try{
+   assert.equal(await scalar(c,'select version from '+ns+'industrial_assignments where format_id=$1 and actor_id=$2 for share',[aclFormat,aclActor]),1);
+   await ac.query("set lock_timeout='200ms'");
+   try{await assert.rejects(()=>ac.query('update '+ns+'industrial_assignments set revoked_at=clock_timestamp() where format_id=$1 and actor_id=$2',[aclFormat,aclActor]),e=>e?.code==='55P03');}
+   finally{await ac.query('reset lock_timeout');}
+  }finally{await c.query('rollback');}
+  await ac.query('update '+ns+'industrial_assignments set revoked_at=clock_timestamp() where format_id=$1 and actor_id=$2',[aclFormat,aclActor]);
+  assert.deepEqual(await aclPort.execute('TEST_ONLY',aclRaw),{ok:false,reason:'denied'});
+  assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_receipts'),2);
+ });
+ assert.equal(aclPassed,5);console.log('DEV_AUTH_ACL_RESULT '+JSON.stringify({passed:aclPassed,failed:0,notRun:0,nativeAuth:false,storage:false}));
+
+
 
 }finally{for(const c of clients)await c.end();if(started||attempted){if(started)await pg.stop();}rmSync(dir,{recursive:true,force:true});assert(!started||attempted);console.log('J03_C_CLEANUP PASS')}
