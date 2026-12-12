@@ -64,13 +64,40 @@ function manufacturer(x:unknown) {
   if(!Number.isFinite(d.valueOf())||d.toISOString().slice(0,10)!==x.documentDate)return fail();
   return freeze({reference:x.reference,documentVersion:x.documentVersion,documentDate:x.documentDate});
 }
-function normalize(x:unknown) {
+export type IndustrialValidationSection='structure'|'legacy'|'dimensions'|'manufacturer'|'bom'|'electrical'|'mounting'|'artwork'|'packaging'|'commercial'|'quality';
+function normalize(x:unknown,stage:(section:IndustrialValidationSection)=>void=()=>{}) {
+  stage('structure');
   if(!exact(x,['schema','legacy','manufacturer','details'])||x.schema!==SCHEMA||!exact(x.details,['dimensions','bom','electrical','mounting','artwork','packaging','commercial','quality']))return fail();
+  stage('legacy');
   const legacy=parseIndustrialRevision(x.legacy);
   if(!legacy) return fail();
   const d=x.details;
+  stage('dimensions');
   const dim=dimensions(d.dimensions,legacy);
-  return freeze({schema:SCHEMA,legacy,manufacturer:manufacturer(x.manufacturer),details:freeze({dimensions:dim,bom:bom(d.bom),electrical:electrical(d.electrical),mounting:mounting(d.mounting),artwork:artwork(d.artwork,legacy),packaging:packaging(d.packaging,dim.massG),commercial:commercial(d.commercial),quality:quality(d.quality)})});
+  stage('manufacturer');
+  const maker=manufacturer(x.manufacturer);
+  stage('bom');
+  const parts=bom(d.bom);
+  stage('electrical');
+  const electricity=electrical(d.electrical);
+  stage('mounting');
+  const mount=mounting(d.mounting);
+  stage('artwork');
+  const art=artwork(d.artwork,legacy);
+  stage('packaging');
+  const pack=packaging(d.packaging,dim.massG);
+  stage('commercial');
+  const cost=commercial(d.commercial);
+  stage('quality');
+  const checks=quality(d.quality);
+  return freeze({schema:SCHEMA,legacy,manufacturer:maker,details:freeze({dimensions:dim,bom:parts,electrical:electricity,mounting:mount,artwork:art,packaging:pack,commercial:cost,quality:checks})});
+}
+/** Pure server-side document diagnostics; no authority, storage, approval,
+ * evidence verification or commercial eligibility. First blocking section only. */
+export function diagnoseIndustrialV2(x:unknown):Readonly<{valid:true}|{valid:false;section:IndustrialValidationSection}> {
+  let section:IndustrialValidationSection='structure';
+  try{normalize(x,value=>{section=value;});return freeze({valid:true as const});}
+  catch{return freeze({valid:false as const,section});}
 }
 export type IndustrialV2 = ReturnType<typeof normalize>;
 export function parseIndustrialV2(x:unknown):IndustrialV2|null {try{return normalize(x);}catch{return null;}}

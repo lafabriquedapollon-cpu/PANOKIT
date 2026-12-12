@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PILOT_MODEL,REQUIRED_EVIDENCE} from './j03/industrial-admission';
 import {IndustrialManagementModel,type Authority,type EvidenceVerifier,type Result,type View} from './j03/industrial-management';
-import {industrialV2Digest,matchesFutureTariffBinding} from './j03/industrial-contract-v2';
+import {industrialV2Digest,matchesFutureTariffBinding,diagnoseIndustrialV2,parseIndustrialV2} from './j03/industrial-contract-v2';
 function fixture(id='test-format-a',revision=1) {
   return {schema:'panokit-industrial-v2',legacy:{modelId:PILOT_MODEL,formatId:id,revision,widthMm:100,heightMm:80,depthMm:20,labelFr:'TEST uniquement',labelAr:'اختبار فقط',evidence:REQUIRED_EVIDENCE.map(kind=>({kind,privateRef:'TEST_ONLY_'+kind+'_0000',sha256:'a'.repeat(64)}))},manufacturer:{reference:'TEST_ONLY',documentVersion:'TEST-1',documentDate:'2026-01-01'},details:{dimensions:{widthToleranceMm:1,heightToleranceMm:1,depthToleranceMm:1,massG:50},bom:[{id:'test-b',partRef:'TEST_B',material:'TEST_ONLY',finish:'TEST_ONLY',quantity:2,unit:'piece'},{id:'test-a',partRef:'TEST_A',material:'TEST_ONLY',finish:'TEST_ONLY',quantity:1,unit:'piece'}],electrical:{lighting:'TEST_ONLY',supply:'TEST_ONLY',ratedVoltageMv:100,ratedPowerMw:100,use:'indoor'},mounting:{method:'TEST_ONLY',allowedSupports:'TEST_ONLY',installationInstructions:'TEST_ONLY',installerResponsibility:'TEST_ONLY'},artwork:{usableWidthMm:90,usableHeightMm:70,frArRules:'TEST_ONLY',logoRules:'TEST_ONLY'},packaging:{widthMm:120,heightMm:90,depthMm:25,grossMassG:60,transportConstraints:'TEST_ONLY'},commercial:{currency:'MAD',factoryCostMinor:123,leadMinDays:1,leadMaxDays:2,conditions:'TEST_ONLY'},quality:{inspection:'TEST_ONLY',acceptanceCriteria:'TEST_ONLY',afterSalesLimits:'TEST_ONLY'}}};
 }
@@ -45,3 +45,42 @@ test('E2-24 malformed inputs and absent record distinguished after authorization
 test('E2-25 bounded format count',()=>{const m=model();for(let i=0;i<256;i++)good(m.saveDraft('ed','test-'+i,0,{}));bad(m.saveDraft('ed','test-extra',0,{}),'limit');});
 test('E2-26 draft size and per-array limits',()=>{const m=model();bad(m.saveDraft('ed',fmt,0,{details:{bom:new Array(257).fill({})}}),'invalid');const x='x'.repeat(500);bad(m.saveDraft('ed',fmt,0,{details:{bom:Array.from({length:256},()=>({partRef:x,material:x,finish:x}))}}),'limit');});
 test('E2-27 history returned immutable, failed operations leave no event',()=>{const m=model();const s=submit(m);bad(m.transition('self',fmt,s.sequence,'approve',bind(s)),'denied');const h=m.history('rd',fmt)!;assert(Object.isFrozen(h.events));assert(Object.isFrozen(h.events[0]));assert(Object.isFrozen(h.revisions[0].contributors));assert.equal(h.events.length,2);});
+
+test('LOT2-D diagnostics and canonical validation share the same result',()=>{
+ const good=fixture();
+ assert.deepEqual(diagnoseIndustrialV2(good),{valid:true});
+ assert(parseIndustrialV2(good));
+ for(const [section,input] of [
+ ['structure',{}],
+ ['legacy',{...good,legacy:{...good.legacy,widthMm:0}}],
+ ['dimensions',{...good,details:{...good.details,dimensions:{...good.details.dimensions,widthToleranceMm:100}}}],
+ ['manufacturer',{...good,manufacturer:{...good.manufacturer,documentDate:'2026-02-30'}}],
+ ['bom',{...good,details:{...good.details,bom:[]}}],
+ ['electrical',{...good,details:{...good.details,electrical:{...good.details.electrical,ratedVoltageMv:0}}}],
+ ['mounting',{...good,details:{...good.details,mounting:{...good.details.mounting,method:''}}}],
+ ['artwork',{...good,details:{...good.details,artwork:{...good.details.artwork,usableWidthMm:101}}}],
+ ['packaging',{...good,details:{...good.details,packaging:{...good.details.packaging,grossMassG:1}}}],
+ ['commercial',{...good,details:{...good.details,commercial:{...good.details.commercial,leadMinDays:3,leadMaxDays:2}}}],
+ ['quality',{...good,details:{...good.details,quality:{...good.details.quality,inspection:''}}}]
+ ] as const){
+  const result=diagnoseIndustrialV2(input);
+  assert.deepEqual(result,{valid:false,section});
+  assert.equal(parseIndustrialV2(input),null);
+  assert(Object.isFrozen(result));
+ }
+});
+test('LOT2-D diagnosis reports first blocking section without echoing values',()=>{
+ const good=fixture();
+ const x={...good,details:{...good.details,bom:[],commercial:{...good.details.commercial,currency:'TEST_ONLY_BAD'}}};
+ assert.deepEqual(diagnoseIndustrialV2(x),{valid:false,section:'bom'});
+ assert.deepEqual(diagnoseIndustrialV2({...x,details:{...x.details,bom:good.details.bom}}),{valid:false,section:'commercial'});
+ assert.deepEqual(diagnoseIndustrialV2(good),{valid:true});
+ assert.equal(industrialV2Digest(good),industrialV2Digest(fixture()));
+});
+test('LOT2-D document diagnosis is not approval and cannot mutate history',async()=>{
+ const m=model();
+ const d=good(m.saveDraft('ed',fmt,0,draft()));
+ assert.deepEqual(diagnoseIndustrialV2(fixture()),{valid:true});
+ assert.equal(good(m.inspect('rd',fmt)).sequence,d.sequence);
+ assert.deepEqual(await m.publicFormats(),[]);
+});
