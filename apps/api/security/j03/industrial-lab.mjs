@@ -220,5 +220,60 @@ try{
  });
  assert.equal(reviewPassed,4);console.log('REVIEW01_RESULT '+JSON.stringify({passed:reviewPassed,failed:0,notRun:0}));
 
+ // LIFECYCLE01: existing candidate, no live withdrawal or role provisioning.
+ const revokerActor='00000000-0000-4000-8000-000000000105';
+ await admin.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'revoker',ARRAY['withdraw'])",[validationFormat,revokerActor]);
+ const decisionRaw=(sequence,id,action,reason,b=decisionBinding)=>JSON.stringify({commandId:id,formatId:validationFormat,expectedSequence:sequence,action,binding:b,reason});
+ let lifecyclePassed=0;
+ async function lifecycleTest(name,fn){await fn();lifecyclePassed++;console.log('LIFECYCLE01 '+JSON.stringify({name,status:'PASS'}));}
+ await lifecycleTest('withdraw requires distinct capability, exact revision and nonempty reason',async()=>{
+  const raw=decisionRaw(7,'WITHDRAW_TEST_0001','withdraw','TEST withdrawal');
+  assert.deepEqual(await reviewPort(approvingActor).execute('TEST_ONLY',raw),{ok:false,reason:'denied'});
+  assert.deepEqual(await reviewPort(revokerActor).execute('TEST_ONLY',decisionRaw(7,'WITHDRAW_TEST_0002','withdraw','TEST',{...decisionBinding,revision:1})),{ok:false,reason:'conflict'});
+  assert.deepEqual(await reviewPort(revokerActor).execute('TEST_ONLY',decisionRaw(7,'WITHDRAW_TEST_0003','withdraw','')),{ok:false,reason:'invalid'});
+  assert.deepEqual(await readV(),{sequence:7,revision:2,state:'approved'});
+ });
+ await lifecycleTest('withdrawal rolls back on receipt failure and replays without new event',async()=>{
+  const raw=decisionRaw(7,'WITHDRAW_TEST_0004','withdraw','TEST withdrawal');
+  assert.deepEqual(await reviewPort(revokerActor,undefined,true).execute('TEST_ONLY',raw),{ok:false,reason:'unavailable'});
+  assert.deepEqual(await readV(),{sequence:7,revision:2,state:'approved'});
+  const result=await reviewPort(revokerActor).execute('TEST_ONLY',raw);
+  assert.deepEqual(result,{ok:true,receipt:{formatId:validationFormat,sequence:8,revision:2,state:'withdrawn',orderable:false},replayed:false});
+  assert.deepEqual(await reviewPort(revokerActor).execute('TEST_ONLY',raw),{...result,replayed:true});
+  assert.deepEqual(await reviewPort(revokerActor).execute('TEST_ONLY',decisionRaw(8,'WITHDRAW_TEST_0005','withdraw','TEST repeat')),{ok:false,reason:'conflict'});
+  assert.equal(await scalar(admin,'select reason from '+ns+'industrial_events where format_id=$1 and sequence=8',[validationFormat]),'TEST withdrawal');
+  await admin.query('update '+ns+'industrial_assignments set revoked_at=clock_timestamp() where format_id=$1 and actor_id=$2',[validationFormat,revokerActor]);
+  assert.deepEqual(await reviewPort(revokerActor).execute('TEST_ONLY',raw),{ok:false,reason:'denied'});
+ });
+ await lifecycleTest('new revision after withdrawal cannot reuse previous approval or review',async()=>{
+  await admin.query('update '+ns+'industrial_assignments set revoked_at=null where format_id=$1 and actor_id=$2',[validationFormat,actor]);
+  const doc=completeFixture(validationFormat,3);
+  const {modelId,formatId,revision,...legacy}=doc.legacy;
+  const raw=vEdit(8,'LIFECYCLE_EDIT_001',{legacy,manufacturer:doc.manufacturer,details:doc.details});
+  assert.equal((await sectionPort(actor).execute('TEST_ONLY',raw)).ok,true);
+  assert.equal((await sectionPort(actor).execute('TEST_ONLY',submit(9,'LIFECYCLE_SUB_001'))).ok,true);
+  const fresh=(await admin.query('select revision,legacy_digest as "legacyDigest",digest from '+ns+'industrial_events where format_id=$1 and sequence=10',[validationFormat])).rows[0];
+  assert.equal(fresh.revision,3);
+  assert.deepEqual(await reviewPort(approvingActor,verifiedFixture).execute('TEST_ONLY',approveRaw(10,'LIFECYCLE_APPROVE01')),{ok:false,reason:'conflict'});
+  assert.deepEqual(await reviewPort(approvingActor,verifiedFixture).execute('TEST_ONLY',approveRaw(10,'LIFECYCLE_APPROVE02',fresh)),{ok:false,reason:'unverified'});
+ });
+ await lifecycleTest('motivated rejection reopens edit; new revision and resubmission preserve history',async()=>{
+  const fresh=(await admin.query('select revision,legacy_digest as "legacyDigest",digest from '+ns+'industrial_events where format_id=$1 and sequence=10',[validationFormat])).rows[0];
+  const raw=decisionRaw(10,'LIFECYCLE_REJECT01','reject','TEST correction',fresh);
+  assert.deepEqual(await reviewPort(controller).execute('TEST_ONLY',raw),{ok:false,reason:'denied'});
+  assert.deepEqual(await reviewPort(approvingActor).execute('TEST_ONLY',decisionRaw(10,'LIFECYCLE_REJECT02','reject','',fresh)),{ok:false,reason:'invalid'});
+  const result=await reviewPort(approvingActor).execute('TEST_ONLY',raw);
+  assert.deepEqual(result,{ok:true,receipt:{formatId:validationFormat,sequence:11,revision:3,state:'rejected',orderable:false},replayed:false});
+  assert.deepEqual(await reviewPort(approvingActor).execute('TEST_ONLY',raw),{...result,replayed:true});
+  assert.equal((await sectionPort(technicalActor).execute('TEST_ONLY',scoped(11,'LIFECYCLE_EDIT_002',{legacy:{labelFr:'TEST corrected'}},'edit_technical',validationFormat))).ok,true);
+  assert.equal((await sectionPort(actor).execute('TEST_ONLY',submit(12,'LIFECYCLE_SUB_002'))).ok,true);
+  assert.deepEqual(await readV(),{sequence:13,revision:4,state:'submitted'});
+  const authors=await scalar(admin,'select contributors::text[] from '+ns+'industrial_revisions where format_id=$1 and revision=4',[validationFormat]);
+  assert.deepEqual(authors,[actor,technicalActor]);
+  assert.equal(await reviewCount(),3);
+  assert.deepEqual((await admin.query('select state from '+ns+'industrial_events where format_id=$1 and sequence in (7,8,11,13) order by sequence',[validationFormat])).rows.map(x=>x.state),['approved','withdrawn','rejected','submitted']);
+ });
+ assert.equal(lifecyclePassed,4);console.log('LIFECYCLE01_RESULT '+JSON.stringify({passed:lifecyclePassed,failed:0,notRun:0}));
+
 
 }finally{for(const c of clients)await c.end();if(started||attempted){if(started)await pg.stop();}rmSync(dir,{recursive:true,force:true});assert(!started||attempted);console.log('J03_C_CLEANUP PASS')}

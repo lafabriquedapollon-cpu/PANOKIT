@@ -30,12 +30,12 @@ const requireOne=(rows:Record<string,unknown>[])=>{if(rows.length!==1)throw Erro
 export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:IndustrialDraftSession,evidence?:IndustrialDraftEvidence):IndustrialWriteTransactionPort{
  return {async execute(credential,raw){
   let cmd;let draft;
-  try{cmd=parseIndustrialCommand(raw)??parseTechnicalDraftCommand(raw)??parseIndustrialReviewCommand(raw);if(!cmd)return error('invalid');if(cmd.action==='withdraw')return error('unavailable');if(cmd.action==='edit'||cmd.action==='edit_technical')draft=cmd.action==='edit_technical'?parseTechnicalDraftPatch(cmd.draft):parseDraft(cmd.draft);}catch{return error('invalid');}
-  const technical=cmd.action==='edit_technical',submitting=cmd.action==='submit',reviewing=cmd.action==='review',approving=cmd.action==='approve',rejecting=cmd.action==='reject';
-  const deciding=reviewing||approving||rejecting;
-  const target:State=submitting||reviewing?'submitted':approving?'approved':rejecting?'rejected':'draft';
-  const role=reviewing?'controller':approving||rejecting?'approver':'contributor';
-  const caps=deciding?[reviewing?'review':approving?'approve':'reject']:submitting?['submit']:technical?['replace_technical']:['replace_technical','replace_commercial','replace_evidence'];
+  try{cmd=parseIndustrialCommand(raw)??parseTechnicalDraftCommand(raw)??parseIndustrialReviewCommand(raw);if(!cmd)return error('invalid');if(cmd.action==='edit'||cmd.action==='edit_technical')draft=cmd.action==='edit_technical'?parseTechnicalDraftPatch(cmd.draft):parseDraft(cmd.draft);}catch{return error('invalid');}
+  const technical=cmd.action==='edit_technical',submitting=cmd.action==='submit',reviewing=cmd.action==='review',approving=cmd.action==='approve',rejecting=cmd.action==='reject',withdrawing=cmd.action==='withdraw';
+  const deciding=reviewing||approving||rejecting||withdrawing;
+  const target:State=submitting||reviewing?'submitted':approving?'approved':rejecting?'rejected':withdrawing?'withdrawn':'draft';
+  const role=withdrawing?'revoker':reviewing?'controller':approving||rejecting?'approver':'contributor';
+  const caps=deciding?[withdrawing?'withdraw':reviewing?'review':approving?'approve':'reject']:submitting?['submit']:technical?['replace_technical']:['replace_technical','replace_commercial','replace_evidence'];
   const fingerprint=industrialCommandFingerprint(raw as string),format=cmd.formatId,expected=cmd.expectedSequence;
   let tx:IndustrialDraftConnection|undefined;let destroy=false;
   try{
@@ -59,7 +59,7 @@ export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:Ind
    }
    const {sequence,revision,state}=dossiers.rows[0];
    if(!bounded(sequence,0,4096)||!bounded(revision,0,1024)||revision>sequence||!(sequence===0?revision===0&&state===null:revision>0&&['draft','submitted','approved','rejected','withdrawn'].includes(String(state))))throw Error('invalid dossier');
-   if(sequence!==expected||(deciding?state!=='submitted':state==='submitted')||(technical&&state!==null&&state!=='draft'&&state!=='rejected'))return await abort('conflict');
+   if(sequence!==expected||(deciding?state!==(withdrawing?'approved':'submitted'):state==='submitted')||(technical&&state!==null&&state!=='draft'&&state!=='rejected'))return await abort('conflict');
    if(sequence>=4096)return await abort('unavailable');
    if(deciding){
     const prev=await tx.query('select draft,draft_digest,contributors::text[] as contributors from '+ns+'industrial_revisions where format_id=$1 and revision=$2',[format,revision]);
@@ -73,14 +73,14 @@ export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:Ind
     const current=await tx.query('select legacy_digest,digest,state,revision from '+ns+'industrial_events where format_id=$1 and sequence=$2',[format,sequence]);
     requireOne(first.rows);requireOne(current.rows);
     const submitted=first.rows[0],latest=current.rows[0];
-    if(!uuid(submitted.actor)||submitted.legacy_digest!==b.legacyDigest||submitted.digest!==b.digest||latest.state!=='submitted'||latest.revision!==revision||latest.legacy_digest!==b.legacyDigest||latest.digest!==b.digest)throw Error('invalid submitted history');
+    if(!uuid(submitted.actor)||submitted.legacy_digest!==b.legacyDigest||submitted.digest!==b.digest||latest.state!==(withdrawing?'approved':'submitted')||latest.revision!==revision||latest.legacy_digest!==b.legacyDigest||latest.digest!==b.digest)throw Error('invalid submitted history');
     const ctx={binding:b,contributors:people,submitter:submitted.actor};
-    if(people.includes(actor)||submitted.actor===actor)return await abort('denied');
+    if(!withdrawing&&(people.includes(actor)||submitted.actor===actor))return await abort('denied');
     let proofRef:string|null=null,reason:string|null=null;
     const review=cmd.action==='review'?planIndustrialReview(ctx,actor,cmd.binding,cmd.decision,cmd.reason):null;
     if(cmd.action==='review'){
      if(!review)return await abort('invalid');
-    }else if(cmd.action==='approve'||cmd.action==='reject'){
+    }else if(cmd.action==='approve'||cmd.action==='reject'||cmd.action==='withdraw'){
      if(!matchesIndustrialDecisionBinding(b,cmd.binding))return await abort('conflict');
      if(cmd.action==='approve'){
       // Latest review only, tied to the last submitted event. A correction supersedes positive review.
