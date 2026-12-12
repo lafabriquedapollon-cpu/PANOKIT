@@ -463,6 +463,110 @@ try{
  });
  assert.equal(aclPassed,5);console.log('DEV_AUTH_ACL_RESULT '+JSON.stringify({passed:aclPassed,failed:0,notRun:0,nativeAuth:false,storage:false}));
 
+ // DEV-AUTH-NATIVE: extend existing isolated ACL database with TEST_ONLY Auth
+ // schema. No hosted Auth service, network, real users or credentials are used.
+ let nativePassed=0;
+ async function nativeTest(name,fn){await fn();nativePassed++;console.log('DEV_AUTH_NATIVE '+JSON.stringify({name,status:'PASS'}));}
+ const {createIndustrialNativeSessionGuard}=req(join(process.env.J03_PORT,'../industrial-native-session-guard.js'));
+ const nativeGuard=createIndustrialNativeSessionGuard();
+ const nativeRole='supabase_auth_admin',nativePw=randomBytes(32).toString('hex');
+ await aclAdmin.query("create role "+nativeRole+" login noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls password '"+nativePw+"'");
+ await ac.query('grant connect on database '+aclDb+' to '+nativeRole);
+ await ac.query("alter table auth.users add column banned_until timestamptz, add column deleted_at timestamptz, add column is_anonymous boolean not null default false, add column email_confirmed_at timestamptz, add column phone_confirmed_at timestamptz; alter table auth.sessions add column user_id uuid not null references auth.users(id) on delete cascade, add column aal text, add column not_after timestamptz, add column refresh_token_counter bigint, add column refresh_token_hmac_key text, add column oauth_client_id uuid; create table auth.refresh_tokens(id bigint primary key,session_id uuid references auth.sessions(id) on delete cascade,revoked boolean); grant usage on schema auth to supabase_auth_admin; alter table auth.users owner to supabase_auth_admin; alter table auth.sessions owner to supabase_auth_admin; alter table auth.refresh_tokens owner to supabase_auth_admin; alter table auth.users enable row level security; alter table auth.sessions enable row level security; alter table auth.refresh_tokens enable row level security;");
+ const native=await connect(nativeRole,nativePw,aclDb);
+ assert.deepEqual((await native.query('select current_user,session_user')).rows[0],{current_user:nativeRole,session_user:nativeRole});
+ const nu='00000000-0000-4000-8000-000000000301',nss='00000000-0000-4000-8000-000000000302',otherSession='00000000-0000-4000-8000-000000000303';
+ const guardPolicy=ns+'auth_guard_policy',guardUsers=ns+'auth_guard_users',guardSessions=ns+'auth_guard_sessions';
+ const countV1=async()=>Number(await scalar(ac,'select active_v1_count from '+guardSessions+' where session_id=$1',[nss]));
+ const readGuard=async(u=nu,s=nss)=>{const c=await aclConnect();await c.query('BEGIN');try{return await nativeGuard.lockCurrent(c,u,s);}finally{await c.query('ROLLBACK');await c.end();clients.splice(clients.indexOf(c),1);}};
+ await native.query('insert into auth.users(id,email_confirmed_at) values($1,clock_timestamp())',[nu]);
+ await native.query("insert into auth.sessions(id,user_id,aal) values($1,$2,'aal2')",[nss,nu]);
+ await native.query('insert into auth.refresh_tokens values(901,$1,false)',[nss]);
+ await nativeTest('01 bootstrap existing session; candidate disabled; exact SQL recipe',async()=>{
+  await ac.query(readFileSync(new URL('./dev_auth_session_guard.CANDIDATE.sql',import.meta.url),'utf8'));
+  assert.equal(await countV1(),1);
+  assert.equal(await readGuard(),null);
+  await ac.query(readFileSync(new URL('./qualify_native_guard.TEST_ONLY.sql',import.meta.url),'utf8'));
+  assert.equal(await countV1(),1);
+  assert.equal(await scalar(ac,'select count(*)::int from '+guardUsers),1);
+  assert.equal(await scalar(ac,'select enabled from '+guardPolicy),false);
+ });
+ await nativeTest('02 effective ACL and guard eligibility under independent login',async()=>{
+  await denied(()=>native.query('select * from '+ns+'industrial_dossiers'));
+  await denied(()=>native.query('update '+guardPolicy+' set enabled=true'));
+  const c=await aclConnect();
+  await denied(()=>c.query('select * from auth.users'));
+  await denied(()=>c.query('update '+guardSessions+' set active_v1_count=0'));
+  await denied(()=>c.query('update '+guardPolicy+' set lock_slot=false'));
+  // TEST_ONLY enabling in the disposable fixture, never in the candidate.
+  await ac.query("update "+guardPolicy+" set enabled=true,qualified_until=clock_timestamp()+interval '10 minutes'");
+  const v=await readGuard();assert(v);assert.equal(v.userId,nu);assert.equal(v.sessionId,nss);assert.equal(v.aal,'aal2');assert(v.validUntilMs>v.nowMs);
+  assert.equal(await readGuard(nu,otherSession),null);assert.equal(await readGuard(aclActor,nss),null);
+ });
+ await nativeTest('03 rotation and rollback; native revocation before reader',async()=>{
+  await native.query('BEGIN');
+  try{await native.query('update auth.refresh_tokens set revoked=true where id=901');await native.query('insert into auth.refresh_tokens values(902,$1,false)',[nss]);}finally{await native.query('ROLLBACK');}
+  assert.equal(await countV1(),1);assert(await readGuard());
+  await native.query('BEGIN');await native.query('update auth.refresh_tokens set revoked=true where id=901');await native.query('insert into auth.refresh_tokens values(902,$1,false)',[nss]);await native.query('COMMIT');
+  assert.equal(await countV1(),1);assert(await readGuard());
+  await native.query('BEGIN');await native.query('update auth.refresh_tokens set revoked=true where id=902');
+  const c=await aclConnect();await c.query('BEGIN');await c.query("set local lock_timeout='200ms'");
+  try{await assert.rejects(()=>nativeGuard.lockCurrent(c,nu,nss),e=>e?.code==='55P03');}finally{await c.query('ROLLBACK');await native.query('COMMIT');}
+  assert.equal(await countV1(),0);assert.equal(await readGuard(),null);
+  await native.query('insert into auth.refresh_tokens values(903,$1,false)',[nss]);
+ });
+ await nativeTest('04 reader fences native session and user changes until commit',async()=>{
+  const c=await aclConnect();await c.query('BEGIN');assert(await nativeGuard.lockCurrent(c,nu,nss));
+  await native.query("set lock_timeout='200ms'");
+  try{
+   await assert.rejects(()=>native.query('update auth.refresh_tokens set revoked=true where id=903'),e=>e?.code==='55P03');
+   await assert.rejects(()=>native.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[nu]),e=>e?.code==='55P03');
+   assert(await nativeGuard.lockCurrent(c,nu,nss));
+  }finally{await native.query('reset lock_timeout');await c.query('COMMIT');}
+  assert.equal(await countV1(),1);
+  await native.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[nu]);assert.equal(await readGuard(),null);
+  await native.query('update auth.users set banned_until=null where id=$1',[nu]);assert(await readGuard());
+ });
+ await nativeTest('05 AAL, expiry, mixed and V2 modes fail closed unless fixture-qualified',async()=>{
+  await native.query("update auth.sessions set aal='aal1' where id=$1",[nss]);assert.equal(await readGuard(),null);
+  await native.query("update auth.sessions set aal='aal2',not_after=clock_timestamp()-interval '1 second' where id=$1",[nss]);assert.equal(await readGuard(),null);
+  await native.query('update auth.sessions set not_after=null,refresh_token_counter=0 where id=$1',[nss]);assert.equal(await readGuard(),null);
+  await native.query("update auth.sessions set refresh_token_hmac_key='TEST_ONLY_NON_SECRET' where id=$1",[nss]);assert.equal(await readGuard(),null);
+  await native.query('update auth.refresh_tokens set revoked=true where id=903');assert.equal(await readGuard(),null);
+  await ac.query('update '+guardPolicy+' set allow_v2=true');
+  assert(await readGuard());
+  await native.query('delete from auth.sessions where id=$1',[nss]);assert.equal(await readGuard(),null);
+  await ac.query('update '+guardPolicy+' set allow_v2=false');
+  await native.query("insert into auth.sessions(id,user_id,aal) values($1,$2,'aal2')",[otherSession,nu]);
+  await native.query('insert into auth.refresh_tokens values(904,$1,false)',[otherSession]);
+ });
+ await nativeTest('06 AUTH-01 composition and real industrial write/replay; native logout denies',async()=>{
+  const f='test-only-native-guard';
+  await ac.query('insert into '+ns+'industrial_dossiers(format_id) values($1)',[f]);
+  await ac.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'contributor',ARRAY['replace_technical','replace_commercial','replace_evidence'])",[f,nu]);
+  const fixtureClaims={...claims,sub:nu,session_id:otherSession,aal:'aal2',iat:now()-5,exp:now()+600};
+  const g=createIndustrialTransactionSession(issuer,{async verifyAccessToken(){return {...fixtureClaims};}},{async getUser(){return {data:{user:{id:nu}},error:null};}},nativeGuard);
+  const pool={async connect(){const c=await aclConnect();return {query:(q,a)=>c.query(q,a),async release(){await c.end();clients.splice(clients.indexOf(c),1);}};}};
+  const port=createIndustrialPgDraftPort(pool,g);
+  const raw=JSON.stringify({commandId:'TEST_NATIVE_GUARD_01',formatId:f,expectedSequence:0,action:'edit',draft:{legacy:{labelFr:'TEST_ONLY'}}});
+  const got=await port.execute(token,raw);assert.deepEqual(got,{ok:true,receipt:{formatId:f,sequence:1,revision:1,state:'draft',orderable:false},replayed:false});
+  assert.deepEqual(await port.execute(token,raw),{...got,replayed:true});
+  await native.query('delete from auth.sessions where id=$1',[otherSession]);assert.deepEqual(await port.execute(token,raw),{ok:false,reason:'denied'});
+  assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_receipts where format_id=$1',[f]),1);
+ });
+ await nativeTest('07 deletion cascades and TRUNCATE disables policy',async()=>{
+  await native.query("insert into auth.sessions(id,user_id,aal) values($1,$2,'aal2')",[otherSession,nu]);
+  await native.query('insert into auth.refresh_tokens values(905,$1,false)',[otherSession]);
+  assert(await readGuard(nu,otherSession));
+  await native.query('delete from auth.users where id=$1',[nu]);assert.equal(await readGuard(nu,otherSession),null);
+  assert.equal(await scalar(ac,'select count(*)::int from '+guardUsers),0);assert.equal(await scalar(ac,'select count(*)::int from '+guardSessions),0);
+  await native.query('truncate auth.refresh_tokens');
+  assert.equal(await scalar(ac,'select enabled from '+guardPolicy),false);
+  assert.equal(await scalar(ac,'select qualified_until from '+guardPolicy),null);
+ });
+ assert.equal(nativePassed,7);console.log('DEV_AUTH_NATIVE_RESULT '+JSON.stringify({passed:nativePassed,failed:0,notRun:0,hostedAuth:false,storage:false}));
+
+
 
 
 }finally{for(const c of clients)await c.end();if(started||attempted){if(started)await pg.stop();}rmSync(dir,{recursive:true,force:true});assert(!started||attempted);console.log('J03_C_CLEANUP PASS')}

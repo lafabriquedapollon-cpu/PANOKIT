@@ -34,9 +34,13 @@ jobs:
           set -euo pipefail
           git merge-base --is-ancestor 6f528d593d37623cff80f6ba329d51d70cf834e6 HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git diff --name-only 6f528d593d37623cff80f6ba329d51d70cf834e6 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/j03-pg.yml apps/api/security/j03/dev_auth_foundation.CANDIDATE.sql apps/api/security/j03/industrial-lab.mjs apps/api/security/j03/qualify_acl.TEST_ONLY.sql | LC_ALL=C sort)"
+          test "$(git diff --name-only 6f528d593d37623cff80f6ba329d51d70cf834e6 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/j03-pg.yml apps/api/security/j03/dev_auth_foundation.CANDIDATE.sql apps/api/security/j03/industrial-lab.mjs apps/api/security/j03/qualify_acl.TEST_ONLY.sql apps/api/security/j03/dev_auth_session_guard.CANDIDATE.sql apps/api/security/j03/qualify_native_guard.TEST_ONLY.sql apps/api/security/j03/guard-adapter.TEST_ONLY.cjs apps/api/src/j03/industrial-native-session-guard.ts docs/DEV-AUTH-NATIVE.md | LC_ALL=C sort)"
           test "$(git hash-object apps/api/security/j03/dev_auth_foundation.CANDIDATE.sql)" = 0fbcd79a7db2dea63e14ae0862c596b130d11c77
           test "$(git hash-object apps/api/security/j03/qualify_acl.TEST_ONLY.sql)" = 9e9142c158c94dd19971192711b3afdd9a61b466
+          test "$(git hash-object apps/api/security/j03/dev_auth_session_guard.CANDIDATE.sql)" = fbffa61f3e5b4042a8b4c9bfc38b82a5a6e340b7
+          test "$(git hash-object apps/api/security/j03/qualify_native_guard.TEST_ONLY.sql)" = cb637bf77eab27bb6386f12f9eca2bbb19cd702f
+          test "$(git hash-object apps/api/security/j03/guard-adapter.TEST_ONLY.cjs)" = 08b82a94d7f0cecfca44eac47ed75e0b442febe1
+          test "$(git hash-object apps/api/src/j03/industrial-native-session-guard.ts)" = 2ec61ffd291a08b1e6ddae543c012f6edb46d932
       - name: Verify approved J05 integration scope (legacy regression continues)
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/j05-r2-p0-20261127'
         run: |
@@ -89,4 +93,5 @@ jobs:
           fs.writeFileSync('package.json',JSON.stringify({name:l.name,version:l.version,private:true,dependencies:l.packages[''].dependencies}));
           JS
           npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          node guard-adapter.TEST_ONLY.cjs "$GITHUB_WORKSPACE/apps/api/dist/j03/industrial-native-session-guard.js"
           node industrial-lab.mjs --disposable-lab
