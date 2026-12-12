@@ -11,13 +11,13 @@ export const liberalFields=(model:LiberalModel)=>Array.from(new Set(liberalDefin
 export function liberalNeedsAdaptation(data:LiberalIdentity){return dentalNeedsAdaptation(data)||[data.activityFr,data.activityAr,data.detail,data.detail2,data.phone,data.email,data.website].some(v=>!!v.trim()&&!safe(v));}
 export function liberalActivityMissing(model:LiberalModel,data:LiberalIdentity){return liberalDefinition(model).profession==='AUT'&&!safe(data.activityFr)&&!safe(data.activityAr);}
 // Keep the source layout units, with conservative sizing for new glyph runs. Never shorten user names.
-function fitted(value:string,max:number,width:number,spacing:number,name=false){const units=Array.from(value).reduce((s,c)=>s+(/[MW@]/u.test(c)?1.18:/[ilI1 .-]/u.test(c)?.53:arabic.test(c)?(name?.88:1.0):/[A-Za-z0-9]/u.test(c)?(name?.80:.98):1.2),0);return Math.max(.5,Math.min(max,(width-Math.max(0,Array.from(value).length-1)*Math.max(0,spacing))/Math.max(1,units)));}
-function textNode(node:VectorNode,value:string,width:number,y:number,max:number,language:'fr'|'ar',emphasis=false):RenderNode{
+function fitted(value:string,max:number,width:number,spacing:number,name=false,polish=false){const units=Array.from(value).reduce((s,c)=>s+(/[MW@]/u.test(c)?1.18:/[ilI1 .-]/u.test(c)?.53:arabic.test(c)?(name?(polish?.65:.88):1.0):/[A-Za-z0-9]/u.test(c)?(name?(polish?.68:.80):.98):1.2),0);return Math.max(.5,Math.min(max,(width-Math.max(0,Array.from(value).length-1)*Math.max(0,spacing))/Math.max(1,units)));}
+function textNode(node:VectorNode,value:string,width:number,y:number,max:number,language:'fr'|'ar',emphasis=false,polish=false):RenderNode{
   const p={...node.props};const isAr=language==='ar'||arabic.test(value);
-  const spacing=isAr?0:Number(p.letterSpacing??0);p.letterSpacing=spacing;
+  const spacing=isAr?0:polish?Math.min(1,Number(p.letterSpacing??0)):Number(p.letterSpacing??0);p.letterSpacing=spacing;
   if(isAr){if(p.textAnchor==='start')p.x=Number(p.x)+width;p.direction='rtl';p.xmlLang='ar';p.fontFamily="'Noto Sans Arabic', Arial, sans-serif";}
   else {p.direction='ltr';p.xmlLang='fr';p.fontFamily=String(p.fontFamily??'Arial')+', Arial, sans-serif';}
-  p.unicodeBidi='plaintext';p.y=y;p.fontSize=fitted(value,max,width,spacing,node.slot?.kind==='name'||emphasis);
+  p.unicodeBidi='plaintext';p.y=y;p.fontSize=fitted(value,max,width,spacing,node.slot?.kind==='name'||emphasis,polish);
   if(node.slot?.kind==='name')p['data-studio-name']='line';
   else if(node.slot?.kind==='title'||node.slot?.kind==='optional')p['data-studio-secondary']=node.slot.kind==='title'?'title':node.slot.field;
   return {tag:'text',props:p,text:value};
@@ -53,6 +53,10 @@ const proofIdentityZone: Partial<Record<LiberalModel,IdentityZone>>={
  'LIB-CON-02':[540,420,125,215,60,700],
  'LIB-AUT-03':[444,485,135,216,50,600],
 };
+// R11: measured medium identities need a less pessimistic glyph budget, only in the affected zones.
+// Wide glyphs retain their conservative coefficients; short identities and master art stay unchanged.
+const mediumIdentityPolish=new Set<LiberalModel>(['LIB-PHA-01','LIB-PHA-02','LIB-PHA-03','LIB-PHA-04','LIB-KIN-01','LIB-KIN-02','LIB-AVO-04','LIB-ARC-01','LIB-ARC-02','LIB-ARC-03','LIB-EXP-02','LIB-EXP-03','LIB-EXP-04','LIB-CON-02','LIB-AUT-01','LIB-AUT-02','LIB-AUT-03']);
+const mediumNameWidth: Partial<Record<LiberalModel,number>>={'LIB-PHA-01':470,'LIB-ARC-01':480,'LIB-ARC-02':480,'LIB-EXP-02':500,'LIB-EXP-03':510};
 const graphic=(n:VectorNode):RenderNode=>({tag:n.tag,props:n.props,text:n.text,children:n.children?.map(graphic)});
 const img=(src:string,box:readonly number[]):RenderNode=>({tag:'image',props:{href:src,x:box[0],y:box[1],width:box[2],height:box[3],preserveAspectRatio:'xMidYMid meet','data-studio-logo':'true'}});
 export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'ar'):{nodes:RenderNode[];fallbackLogo:boolean;adapt:boolean}{
@@ -120,20 +124,27 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
     };
     const delta=two?(spacing[model]?.[i]??0):0;
     let rendered:RenderNode;
+    const polish=mediumIdentityPolish.has(model)&&Array.from(value).length>=15&&Array.from(value).length<=24;
+    const renderName=(n:VectorNode,v:string,w:number,baseline:number,cap:number,language:'fr'|'ar')=>{
+     // With a fallback logo the entire name zone is scaled to 5/6; reserve extra width where side fields permit it.
+     const widened=polish&&mediumNameWidth[model]&&w<mediumNameWidth[model]! ? mediumNameWidth[model]! : w;
+     const adjusted=polish&&model==='LIB-CON-02'?{...n,props:{...n.props,x:550}}:polish&&model==='LIB-AUT-03'?{...n,props:{...n.props,x:454}}:n;
+     return textNode(adjusted,v,widened,baseline,cap,language,false,polish);
+    };
     if(model==='LIB-PHA-01'){
      // The reference's 140-unit circle is too narrow for a real identity.
      // Retain the central emblem and use the two existing language columns.
      const column={...node,props:{...node.props,x:k==='ar'?933:264,fill:'#FFFFFF',fontWeight:'600'}};
-     rendered=textNode(column,composed,425,k==='ar'?286:283,52,k);
+     rendered=renderName(column,composed,425,k==='ar'?286:283,52,k);
     }else if((model==='LIB-PHA-02'||model==='LIB-PHA-04')&&k==='ar'){
      const roleNode:VectorNode={...node,slot:{kind:'title',width:435,language:'ar',ar:'صيدلية'},props:{...node.props,x:model==='LIB-PHA-02'?910:282,fontWeight:'600'}};
      nodes.push(textNode(roleNode,'صيدلية',435,model==='LIB-PHA-02'?145:267,model==='LIB-PHA-02'?64:60,'ar'));
-     rendered=textNode(node,value,slot.width,model==='LIB-PHA-02'?245:267,60,k);
+     rendered=renderName(node,value,slot.width,model==='LIB-PHA-02'?245:267,60,k);
     }else if(model==='LIB-NOT-03'){
      const name={...node,props:{...node.props,x:637,fontWeight:'600'}};
-     rendered=textNode(name,composed,540,two?(k==='fr'?200:284):230,56,k);
+     rendered=renderName(name,composed,540,two?(k==='fr'?200:284):230,56,k);
     }else if(model==='LIB-NOT-04'){
-     rendered=textNode(node,value,760,two?(k==='fr'?115:204):175,60,k);
+     rendered=renderName(node,value,760,two?(k==='fr'?115:204):175,60,k);
      if(i===keys.length-1){
       const roleNode:VectorNode={...node,slot:{kind:'title',width:760,language:choose,ar:'مكتب التوثيق'},props:{...node.props,fill:'#BCD371',fontWeight:'600',letterSpacing:1}};
       nodes.push(textNode(roleNode,choose==='ar'?'مكتب التوثيق':'OFFICE NOTARIAL',760,two?300:270,42,choose));
@@ -141,33 +152,35 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
     }else if(model==='LIB-KIN-01'||model==='LIB-KIN-02'){
      // The professional designation is rendered in its own existing title slot.
      const identity={...node,props:{...node.props,fontWeight:'700'}};
-     rendered=textNode(identity,value,slot.width,model==='LIB-KIN-01'?125:110,54,k);
+     rendered=renderName(identity,value,slot.width,model==='LIB-KIN-01'?125:110,54,k);
     }else if(model==='LIB-KIN-04'){
-     rendered=textNode(node,value,1100,k==='ar'?150:279,54,k);
+     rendered=renderName(node,value,1100,k==='ar'?150:279,54,k);
      const titleSlot:VectorNode={...node,slot:{kind:'title',width:1100,language:k,ar:''},props:{...node.props,fontWeight:'600'}};
      const role=k==='ar'?'الترويض الطبي':'KINÉSITHÉRAPIE';
      // R5 Chromium mobile: reserve 14 additional SVG units above the Arabic name.
      nodes.push(textNode(titleSlot,role,1100,k==='ar'?66:214,42,k));
     }else if(model==='LIB-EXP-03'&&two&&exp3Open){
      const identity={...node,props:{...node.props,fontWeight:'700'}};
-     rendered=textNode(identity,value,780,k==='fr'?110:200,62,k);
+     rendered=renderName(identity,value,780,k==='fr'?110:200,62,k);
     }else if(model==='LIB-EXP-01'&&two&&exp1Open){
-     rendered=textNode({...node,props:{...node.props,x:700,textAnchor:'middle',letterSpacing:1}},value,880,k==='fr'?108:196,58,k);
+     rendered=renderName({...node,props:{...node.props,x:700,textAnchor:'middle',letterSpacing:1}},value,880,k==='fr'?108:196,58,k);
     }else if(two&&proofIdentityZone[model]){
-     const [x,width,fy,ay,cap,weight]=proofIdentityZone[model]!;
+     const [zoneX,zoneWidth,fy,ay,cap,weight]=proofIdentityZone[model]!;
+     const x=model==='LIB-CON-01'&&logo?790:zoneX;
+     const width=model==='LIB-CON-01'&&logo?640:zoneWidth;
      const adjusted={...node,props:{...node.props,x,textAnchor:'middle',fontWeight:weight,...(model==='LIB-ARC-03'?{letterSpacing:2}:{})}};
-     rendered=textNode(adjusted,model==='LIB-NOT-02'?value:composed,width,k==='fr'?fy:ay,cap,k);
+     rendered=renderName(adjusted,model==='LIB-NOT-02'?value:composed,width,k==='fr'?fy:ay,cap,k);
     }else if(model==='LIB-ARC-04'&&two){
-     rendered=textNode({...node,props:{...node.props,fontWeight:'600',letterSpacing:4}},composed,slot.width,k==='fr'?148:235,54,k);
+     rendered=renderName({...node,props:{...node.props,fontWeight:'600',letterSpacing:4}},composed,slot.width,k==='fr'?148:235,54,k);
     }else if(model==='LIB-NOT-01'&&two){
      const identity={...node,props:{...node.props,fontWeight:'600'}};
-     rendered=textNode(identity,value,1000,k==='fr'?112:201,64,k);
+     rendered=renderName(identity,value,1000,k==='fr'?112:201,64,k);
      if(i===keys.length-1){
       const roleNode:VectorNode={...node,slot:{kind:'title',width:950,language:choose,ar:'موثق'},props:{...node.props,fontWeight:'600',letterSpacing:2}};
       nodes.push(textNode(roleNode,choose==='ar'?'موثق':'NOTAIRE',950,296,50,choose));
      }
     }else{
-     rendered=textNode(node,composed,slot.width,two?y-max*.54+i*max*.59+delta:y,size,k);
+     rendered=renderName(node,composed,slot.width,two?y-max*.54+i*max*.59+delta:y,size,k);
     }
     if(invalidIdentity)rendered.props['data-studio-name']='adapt';
     else if(Number(rendered.props.fontSize)<Math.min(14,max*.45))adapt=true;
@@ -192,7 +205,7 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
    if(value){
     const topAvocat=model==='LIB-AVO-03'&&index===4;
     const notaireTitle=model==='LIB-NOT-03'&&(index===5||index===6);
-    const titleY=topAvocat?y-(k==='ar'?14:6):notaireTitle?110:model==='LIB-KIN-01'?205:model==='LIB-KIN-02'?183:model==='LIB-KIN-03'?269:model==='LIB-NOT-02'?302:model==='LIB-EXP-01'?(exp1Open?282:222):model==='LIB-EXP-03'?300:model==='LIB-CON-01'?290:model==='LIB-CON-02'?192:model==='LIB-AVO-01'?(index===3?146:229):y;
+    const titleY=topAvocat?y-(k==='ar'?14:6):notaireTitle?110:model==='LIB-KIN-01'?205:model==='LIB-KIN-02'?183:model==='LIB-KIN-03'?(safe(data.phone)?255:269):model==='LIB-NOT-02'?302:model==='LIB-EXP-01'?(exp1Open?282:222):model==='LIB-EXP-03'?300:model==='LIB-CON-01'?290:model==='LIB-CON-02'?192:model==='LIB-AVO-01'?(index===3?146:229):y;
     const titleMax=topAvocat?max*.90:notaireTitle?60:model==='LIB-KIN-01'||model==='LIB-KIN-02'?(!safe(data.detail)?50:43):model==='LIB-KIN-03'?46:model==='LIB-EXP-03'?(exp3Open?53:43):model==='LIB-EXP-01'&&exp1Open?52:model==='LIB-ARC-03'?35:model==='LIB-AVO-01'?48:max;
     const titleNode=model==='LIB-EXP-01'?{...node,props:{...node.props,x:700,textAnchor:'middle'}}:model==='LIB-CON-02'||model==='LIB-ARC-01'||model==='LIB-AVO-01'||model==='LIB-KIN-03'||model==='LIB-EXP-03'?{...node,props:{...node.props,fontWeight:'600'}}:node;
     const titleWidth=exp3Open?760:notaireTitle&&!safe(data.detail)?690:model==='LIB-CON-02'?420:slot.width;

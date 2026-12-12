@@ -139,3 +139,22 @@ test('R9: AUT-03/04 activity preserves every character when using a vacant two-l
   if(lang==='fr')assert.equal(open.length,2,model);
  }
 });
+
+
+test('R11: medium identities use their reserved zones without changing the source or dropping text',()=>{
+ const ids=['PHA-01','PHA-02','PHA-03','PHA-04','KIN-01','KIN-02','AVO-04','ARC-01','ARC-02','ARC-03','EXP-02','EXP-03','EXP-04','CON-02','AUT-01','AUT-02','AUT-03'];
+ const data={...blank,fr:'EXEMPLE ALPHA TEST',ar:'اسم تجريبي للاختبار',activityFr:'ACTIVITE TEST',activityAr:'نشاط تجريبي',detail:'MENTION TEST',detail2:'DETAIL BIS',phone:'0600000000',website:'example.invalid'};
+ for(const id of ids)for(const lang of ['fr','ar'])for(const logo of [null,sampleLogo]){
+  const f=liberalFace('LIB-'+id,{...data,logo},lang),ns=walk(f.nodes).filter(n=>n.props['data-studio-name']==='line');
+  assert.ok(ns.some(n=>n.text.includes(data.fr)),id);assert.ok(ns.some(n=>n.text.includes(data.ar)),id);assert.equal(f.adapt,false,id);
+  assert.ok(ns.every(n=>Number(n.props.fontSize)>0),id);
+ }
+});
+test('R11: KIN-03 separates title from contact and CON-01 reserves the imported logo area',()=>{
+ const data={...blank,fr:'EXEMPLE ALPHA TEST',ar:'اسم تجريبي للاختبار',phone:'0600000000',logo:sampleLogo};
+ const kin=walk(liberalFace('LIB-KIN-03',data,'fr').nodes);
+ const title=kin.find(n=>n.props['data-studio-secondary']==='title'),phone=kin.find(n=>n.props['data-studio-secondary']==='phone');
+ assert.ok(Number(phone.props.y)-Number(title.props.y)>=45);
+ const con=walk(liberalFace('LIB-CON-01',data,'fr').nodes);const logo=con.find(n=>n.tag==='image');
+ assert.ok(con.filter(n=>n.props['data-studio-name']==='line').every(n=>Number(n.props.x)-320>=Number(logo.props.x)+Number(logo.props.width)+16));
+});
