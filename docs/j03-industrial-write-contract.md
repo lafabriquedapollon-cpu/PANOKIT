@@ -15,3 +15,7 @@ The existing industrial command policy is the single-process reference, not a da
 ## Evidence required before runtime qualification
 
 Verify rollback on failure, concurrent CAS, durable replay across restart, revoked and cross-format access denial, independent approval and evidence binding, consistent fresh reads and unchanged commercial lock. Use explicitly synthetic data in authorized environments. The existing in-memory model and CI cannot prove a deployed database implementation.
+
+## SCHEMA-01 candidate (not active)
+
+The approved private schema candidate is `apps/api/security/j03/industrial-schema-candidate.sql`, not a migration. `industrial-pg-draft.ts` implements only the existing full-replacement edit command behind a dedicated SQL transaction connection, with mandatory injected session verification/fencing and current explicit assignment check. No session provider, pool, route, runtime grants, partial-section edit, read transport, review/approval transition or evidence verifier is installed. No direct browser access; RLS is enabled and forced with no policies. Historical receipt replay is authorized again. The existing PostgreSQL CI harness exercises synthetic storage with an administrative fixture connection only; it cannot prove human session validity, runtime least privilege or real DEV persistence. Before activation, qualify least-privilege grants and append-only enforcement, revocation/session locking, section-preserving edits, review/approval, fresh reads and all remaining gates. No new commercial authority.

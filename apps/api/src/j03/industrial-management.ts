@@ -45,7 +45,8 @@ function partial(value:unknown,s:Shape):Json {
  for(const k of Reflect.ownKeys(value).sort((a,b)=>String(a).localeCompare(String(b),'en'))){if(typeof k!=='string'||!Object.hasOwn(s,k))throw Error('invalid');const d=own(value,k);if(!d||!('value'in d)||!d.enumerable)throw Error('invalid');out[k]=partial(d.value,(s as {[key:string]:Shape})[k]);}
  return Object.freeze(out);
 }
-function parseDraft(x:unknown):Draft {const d=partial(x,shape);if(Buffer.byteLength(JSON.stringify(d),'utf8')>262144)throw Error('limit');return d as Draft;}
+export function parseDraft(x:unknown):Draft {const d=partial(x,shape);if(Buffer.byteLength(JSON.stringify(d),'utf8')>262144)throw Error('limit');return d as Draft;}
+export function draftFingerprint(draft:Draft):string {return createHash('sha256').update('PANOKIT/J03/DRAFT/V1\0').update(JSON.stringify(draft)).digest('hex');}
 function complete(formatId:string,r:Revision):IndustrialV2|null {
  return parseIndustrialV2({schema:'panokit-industrial-v2',legacy:{...(r.draft.legacy as Obj),modelId:PILOT_MODEL,formatId,revision:r.revision},manufacturer:r.draft.manufacturer,details:r.draft.details});
 }
@@ -77,7 +78,7 @@ export class IndustrialManagementModel {
    if(!r&&this.#records.size>=256)return err('limit');const prior=r?last(r.events).state:null;if(prior==='submitted')return err('state');
    let draft:Draft;try{draft=parseDraft(input);}catch(e){return err(e instanceof Error&&e.message==='limit'?'limit':'invalid');}
    const contributors=Object.freeze([...new Set([...(r&&(prior==='draft'||prior==='rejected')?last(r.revisions).contributors:[]),who])].sort());
-   const revision=Object.freeze({revision:(r?last(r.revisions).revision:0)+1,draft,draftDigest:createHash('sha256').update('PANOKIT/J03/DRAFT/V1\0').update(JSON.stringify(draft)).digest('hex'),author:who,contributors});
+   const revision=Object.freeze({revision:(r?last(r.revisions).revision:0)+1,draft,draftDigest:draftFingerprint(draft),author:who,contributors});
    return this.#append(id,r,revision,{state:'draft',actor:who,legacyDigest:null,digest:null,proofRef:null,reason:null},true);
   });
  }

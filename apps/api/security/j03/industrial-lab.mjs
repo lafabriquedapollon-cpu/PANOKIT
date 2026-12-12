@@ -48,4 +48,48 @@ try{
  await test('C11 persistent restart, approved and withdrawn state survive',async()=>{for(const c of clients.splice(0))await c.end();await pg.stop();started=false;await pg.start();started=true;reader=await connect('j03_reader',creds.j03_reader);admin=await connect('postgres',pw);assert.equal(await read(reader),null);assert.equal((await read(reader,'transaction')).revision,1);assert.equal(Number(await scalar(admin,"select count(*) from j03_private.events where event='withdrawn'")),1)});
  await test('C12 unavailable reader fails closed',async()=>{await reader.end();clients.splice(clients.indexOf(reader),1);assert.equal(await read(reader,'transaction'),null)});
  assert.equal(passed,12);console.log('J03_C_RESULT '+JSON.stringify({passed,failed:0,notRun:0}));
+
+ // SCHEMA-01: independent candidate, same disposable PostgreSQL process. Superuser here is
+ // fixture-only; this does NOT qualify a runtime session, grant, or permission policy.
+ await admin.query(readFileSync(new URL('./industrial-schema-candidate.sql',import.meta.url),'utf8'));
+ const {createIndustrialPgDraftPort}=req(join(process.env.J03_PORT,'../industrial-pg-draft.js'));
+ const ns='panokit_industrial_private.',format='test-draft-pg',actor='00000000-0000-4000-8000-000000000101';
+ await admin.query('insert into '+ns+'industrial_dossiers(format_id) values($1)',[format]);
+ await admin.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'contributor',ARRAY['replace_technical','replace_commercial','replace_evidence'])",[format,actor]);
+ const makePort=(failReceipt=false)=>createIndustrialPgDraftPort({async connect(){
+  const c=await connect('postgres',pw);
+  return {query(sql,args){if(failReceipt&&sql.startsWith('insert into '+ns+'industrial_receipts'))return c.query(sql,[...args.slice(0,3),'INVALID',args[4]]);return c.query(sql,args);},async release(){await c.end();clients.splice(clients.indexOf(c),1);}};
+ }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?actor:null;}});
+ const command=(sequence,id,label)=>JSON.stringify({commandId:id,formatId:format,expectedSequence:sequence,action:'edit',draft:{legacy:{labelFr:label}}});
+ const first=command(0,'TEST_DRAFT_PG_0001','TEST_ONLY');
+ const count=async(table)=>Number(await scalar(admin,'select count(*) from '+ns+table));
+ let draftPassed=0;
+ async function draftTest(name,fn){await fn();draftPassed++;console.log('SCHEMA01 '+JSON.stringify({name,status:'PASS'}));}
+ await draftTest('PG-DRAFT-01 closed schema and denied session',async()=>{
+  const no=await connect('j03_outsider',creds.j03_outsider);await denied(()=>no.query('select * from '+ns+'industrial_dossiers'));
+  assert.deepEqual(await makePort().execute('UNVERIFIED',first),{ok:false,reason:'denied'});assert.equal(await count('industrial_revisions'),0);
+ });
+ await draftTest('PG-DRAFT-02 atomic draft plus historical receipt',async()=>{
+  const r=await makePort().execute('TEST_ONLY',first);assert.deepEqual(r,{ok:true,receipt:{formatId:format,sequence:1,revision:1,state:'draft',orderable:false},replayed:false});
+  for(const table of ['industrial_revisions','industrial_events','industrial_receipts'])assert.equal(await count(table),1);
+  const replay=await makePort().execute('TEST_ONLY',first);assert.deepEqual(replay,{...r,replayed:true});
+  assert.deepEqual(await makePort().execute('TEST_ONLY',command(0,'TEST_DRAFT_PG_0001','OTHER')),{ok:false,reason:'conflict'});
+ });
+ await draftTest('PG-DRAFT-03 concurrent writers one winner',async()=>{
+  const rs=await Promise.all([makePort().execute('TEST_ONLY',command(1,'TEST_DRAFT_PG_0002','TEST_A')),makePort().execute('TEST_ONLY',command(1,'TEST_DRAFT_PG_0003','TEST_B'))]);
+  assert.equal(rs.filter(r=>r.ok).length,1);assert.equal(rs.filter(r=>!r.ok&&r.reason==='conflict').length,1);
+  for(const table of ['industrial_revisions','industrial_events','industrial_receipts'])assert.equal(await count(table),2);
+ });
+ await draftTest('PG-DRAFT-04 SQL failure rolls back revision/event/CAS/receipt',async()=>{
+  assert.deepEqual(await makePort(true).execute('TEST_ONLY',command(2,'TEST_DRAFT_PG_0004','TEST_ROLLBACK')),{ok:false,reason:'unavailable'});
+  for(const table of ['industrial_revisions','industrial_events','industrial_receipts'])assert.equal(await count(table),2);
+  assert.equal(await scalar(admin,'select sequence from '+ns+'industrial_dossiers where format_id=$1',[format]),2);
+ });
+ await draftTest('PG-DRAFT-05 revoked assignment denies even historical replay',async()=>{
+  await admin.query('update '+ns+'industrial_assignments set revoked_at=clock_timestamp() where format_id=$1 and actor_id=$2',[format,actor]);
+  assert.deepEqual(await makePort().execute('TEST_ONLY',first),{ok:false,reason:'denied'});
+  assert.equal(await count('industrial_receipts'),2);
+ });
+ assert.equal(draftPassed,5);console.log('SCHEMA01_RESULT '+JSON.stringify({passed:draftPassed,failed:0,notRun:0}));
+
 }finally{for(const c of clients)await c.end();if(started||attempted){if(started)await pg.stop();}rmSync(dir,{recursive:true,force:true});assert(!started||attempted);console.log('J03_C_CLEANUP PASS')}
