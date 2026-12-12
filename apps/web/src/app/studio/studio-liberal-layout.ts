@@ -42,11 +42,12 @@ const proofIdentityZone: Partial<Record<LiberalModel,IdentityZone>>={
  'LIB-AVO-04':[270,455,155,237,50,800],
  'LIB-NOT-02':[600,1100,112,202,58,800],
  'LIB-NOT-04':[510,760,150,235,52,700],
- 'LIB-ARC-01':[245,420,145,238,62,600],
- 'LIB-ARC-02':[245,430,150,238,56,600],
+ // R14: preserve the text size and move the whole identity column inward.
+ 'LIB-ARC-01':[285,420,145,238,62,600],
+ 'LIB-ARC-02':[295,430,150,238,56,600],
  'LIB-ARC-03':[799,730,145,238,62,700],
  'LIB-EXP-01':[700,880,85,150,43,700],
- 'LIB-EXP-02':[256,460,150,235,55,700],
+ 'LIB-EXP-02':[300,460,150,235,55,700],
  'LIB-EXP-03':[612,400,120,205,55,600],
  'LIB-EXP-04':[268,460,160,240,50,750],
  'LIB-CON-01':[731,720,125,205,54,700],
@@ -167,12 +168,12 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
      rendered=renderName(identity,value,780,k==='fr'?110:200,62,k);
     }else if(model==='LIB-EXP-01'&&two&&exp1Open){
      rendered=renderName({...node,props:{...node.props,x:700,textAnchor:'middle',letterSpacing:1}},value,880,k==='fr'?108:196,58,k);
-    }else if(two&&proofIdentityZone[model]){
+    }else if(proofIdentityZone[model]&&(two||model==='LIB-ARC-01'||model==='LIB-ARC-02'||model==='LIB-EXP-02')){
      const [zoneX,zoneWidth,fy,ay,cap,weight]=proofIdentityZone[model]!;
      const x=model==='LIB-CON-01'&&logo?790:zoneX;
      const width=model==='LIB-CON-01'&&logo?640:zoneWidth;
      const adjusted={...node,props:{...node.props,x,textAnchor:'middle',fontWeight:weight,...(model==='LIB-ARC-03'?{letterSpacing:2}:{})}};
-     rendered=renderName(adjusted,model==='LIB-NOT-02'?value:composed,width,k==='fr'?fy:ay,cap,k);
+     rendered=renderName(adjusted,model==='LIB-NOT-02'?value:composed,width,two?(k==='fr'?fy:ay):195,cap,k);
     }else if(model==='LIB-ARC-04'&&two){
      rendered=renderName({...node,props:{...node.props,fontWeight:'600',letterSpacing:4}},composed,slot.width,k==='fr'?148:235,54,k);
     }else if(model==='LIB-NOT-01'&&two){

@@ -171,3 +171,15 @@ test('R12: PHA-01 fallback logo compensates the French medium name for the scale
   assert.equal(name(withLogo,'ar').props.fontSize,name(plain,'ar').props.fontSize);
  }
 });
+
+
+test('R14: ARC-01/02 and EXP-02 reserve an inward identity column without dropping or shrinking the medium bilingual names',()=>{
+ const data={...blank,fr:'EXEMPLE ALPHA TEST',ar:'اسم تجريبي للاختبار'};
+ for(const [model,x] of [['LIB-ARC-01',285],['LIB-ARC-02',295],['LIB-EXP-02',300]])for(const lang of ['fr','ar'])for(const logo of [null,sampleLogo])for(const identity of [data,{...data,ar:''},{...data,fr:''}]){
+  const face=liberalFace(model,{...identity,logo},lang),names=walk(face.nodes).filter(n=>n.props['data-studio-name']==='line');
+  assert.equal(face.adapt,false,model);assert.equal(names.length,Number(!!identity.fr)+Number(!!identity.ar),model);
+  assert.ok(names.every(n=>Number(n.props.x)===x&&n.props.textAnchor==='middle'&&Number(n.props.fontSize)>=35),model);
+  if(identity.fr)assert.ok(names.some(n=>n.text===identity.fr),model);
+  if(identity.ar)assert.ok(names.some(n=>n.text===identity.ar),model);
+ }
+});

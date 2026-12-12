@@ -35,6 +35,24 @@ function assessPremium(k,g,withLogo){
  check(k+'/all-visible-nonoverlap',g.every((a,i)=>g.slice(i+1).every(b=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<=2||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<=2)),g);
  check(k+'/medium-name-height-floor',names.length>=2&&names.every(n=>n.h>=36),g);
  check(k+'/logo-count',g.filter(n=>n.logo).length===(withLogo?1:0));
+ // R14: margin is a separate visual acceptance criterion, not merely absence of collision.
+ // All coordinates below are transformed into the sign's 1200×360 content units.
+ if(/\/LIB-(?:ARC-0[12]|EXP-02)\//.test(k)){
+  const titles=g.filter(n=>n.field==='title');
+  const logos=g.filter(n=>n.logo);
+  const nameLeft=Math.min(...names.map(n=>n.x));
+  const nameRight=Math.max(...names.map(n=>n.x+n.w));
+  const titleLeft=Math.min(...titles.map(n=>n.x));
+  check(k+'/R14-identity-outer-margin',names.length>=2&&nameLeft>=40,g);
+  check(k+'/R14-identity-title-gap',titles.length>0&&titleLeft-nameRight>=20,g);
+  if(withLogo)check(k+'/R14-identity-logo-gap',logos.length===1&&nameLeft-(logos[0].x+logos[0].w)>=40,g);
+  if(k.includes('/LIB-ARC-02/')){
+   // ARC-02 source frame inner left edge: x=9+strokeWidth/2=13.5.
+   // The existing fallback composition applies translate(198,30) scale(5/6).
+   const frameInnerLeft=withLogo?198+13.5*.833333:13.5;
+   check(k+'/R14-identity-frame-gap',nameLeft-frameInnerLeft>=28,g);
+  }
+ }
 }
 
 try {
