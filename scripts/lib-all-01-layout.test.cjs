@@ -1,0 +1,21 @@
+// Run against tsc-compiled Studio source, not a parallel implementation.
+// Usage: node --test scripts/lib-all-01-layout.test.cjs (LIB_COMPILED_DIR env required).
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const root=process.env.LIB_COMPILED_DIR;
+if(!root)throw new Error('LIB_COMPILED_DIR is required');
+const {LIBERAL_MODELS,LIBERAL_PROFESSIONS,isLiberalModel,liberalDefinition,liberalModelsFor}=require(path.join(root,'studio-liberal-models.js'));
+const {liberalFace,liberalFields,liberalNeedsAdaptation,liberalActivityMissing}=require(path.join(root,'studio-liberal-layout.js'));
+const blank={fr:'',ar:'',logo:null,symbol:true,activityFr:'',activityAr:'',detail:'',detail2:'',phone:'',email:'',website:''};
+const walk=nodes=>nodes.flatMap(n=>[n,...walk(n.children||[])]);
+const text=nodes=>walk(nodes).filter(n=>n.tag==='text').map(n=>n.text||'').join(' ');
+const sampleLogo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMZsAAAAASUVORK5CYII=';
+test('registry: exactly eight categories, four distinct models each',()=>{assert.equal(LIBERAL_MODELS.length,32);assert.equal(new Set(LIBERAL_MODELS.map(m=>m.id)).size,32);assert.equal(LIBERAL_PROFESSIONS.length,8);for(const p of LIBERAL_PROFESSIONS)assert.equal(liberalModelsFor(p.id).length,4);assert.equal(isLiberalModel('MED-A-v1'),false);assert.equal(isLiberalModel(null),false);});
+for(const m of LIBERAL_MODELS){
+ test(m.id+' default master: deterministic, source hash, exact text and nodes',()=>{const face=liberalFace(m.id,blank,'fr');assert.equal(face.adapt,false);assert.deepEqual(face,liberalFace(m.id,blank,'fr'));assert.match(m.sourceSha256,/^[0-9a-f]{64}$/);const canon=ns=>ns.map(n=>({tag:n.tag,props:n.props,...(n.text!==undefined?{text:n.text}:{}),...(n.children?.length?{children:canon(n.children)}:{})}));assert.deepEqual(canon(face.nodes),canon(m.nodes));assert.equal(liberalDefinition(m.id).id,m.id);});
+ for(const lang of ['fr','ar'])for(const mode of ['FR','AR','BI'])test(m.id+' identity '+lang+'/'+mode,()=>{const data={...blank,fr:mode==='AR'?'':'EXEMPLE ALPHA',ar:mode==='FR'?'':'اسم تجريبي',activityFr:'ACTIVITE TEST',activityAr:'نشاط تجريبي'};const f=liberalFace(m.id,data,lang),t=text(f.nodes);assert.equal(f.adapt,false);if(data.fr)assert.ok(t.includes(data.fr),t);if(data.ar)assert.ok(t.includes(data.ar),t);assert.ok(!t.includes('VOTRE NOM'),t);for(const n of walk(f.nodes))if(n.tag==='text')assert.ok(Number(n.props.fontSize)>0);});
+ test(m.id+' long name and controls fail to adaptation',()=>{for(const value of ['A'.repeat(33),'EXEMPLE\u202e']){const data={...blank,fr:value};assert.equal(liberalNeedsAdaptation(data),true);const f=liberalFace(m.id,data,'fr');assert.equal(f.adapt,true);assert.ok(!text(f.nodes).includes(value));assert.ok(text(f.nodes).includes('Nom à adapter'));}});
+ test(m.id+' imported raster only, no external logo URL',()=>{const good=liberalFace(m.id,{...blank,fr:'EXEMPLE',logo:sampleLogo},'fr');assert.equal(walk(good.nodes).filter(n=>n.tag==='image').length,1);assert.equal(walk(good.nodes).find(n=>n.tag==='image').props.href,sampleLogo);for(const logo of ['https://example.invalid/a.png','data:image/svg+xml;base64,PHN2Zz4=','javascript:alert(1)'])assert.equal(walk(liberalFace(m.id,{...blank,fr:'EXEMPLE',logo},'fr').nodes).filter(n=>n.tag==='image').length,0);});
+ test(m.id+' conditional activity and option fields',()=>{assert.equal(liberalActivityMissing(m.id,blank),m.profession==='AUT');assert.equal(liberalActivityMissing(m.id,{...blank,activityAr:'نشاط'}),false);if(m.profession==='AUT')assert.ok(liberalFields(m.id).includes('activity'));const f=liberalFace(m.id,{...blank,fr:'EXEMPLE',activityFr:'ACTIVITE TEST',detail:'DETAIL TEST',phone:'0600000000',email:'test@example.invalid',website:'example.invalid'},'fr');assert.equal(f.adapt,false);assert.equal(liberalNeedsAdaptation({...blank,detail:'A'.repeat(81)}),true);});
+}

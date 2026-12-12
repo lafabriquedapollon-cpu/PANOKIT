@@ -1,0 +1,94 @@
+// LIB-ALL-01: real built Studio; synthetic names and logo only.
+import assert from 'node:assert/strict';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {chromium} from '/tmp/panokit-playwright/node_modules/playwright/index.mjs';
+const out=process.env.LIB_EVIDENCE;
+assert(out);mkdirSync(out,{recursive:true});
+const origin='http://127.0.0.1:3000';
+const report={head:process.env.GITHUB_SHA,checks:[],errors:[],captures:[]};
+const check=(id,pass,details)=>report.checks.push({id,pass:!!pass,details});
+const browser=await chromium.launch({headless:true});
+const professions=['PHA','KIN','AVO','NOT','ARC','EXP','CON','AUT'];
+const fr='AMINE TEST',ar='أمين اختبار';
+try {
+ for(const lang of ['fr','ar'])for(const width of [390,1440]){
+  const key=lang+'-'+width;
+  const page=await browser.newPage({viewport:{width,height:width===390?844:1000},hasTouch:width===390,isMobile:width===390});
+  const errors=[],external=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('data:'))external.push(r.url());});
+  try {
+   const response=await page.goto(origin+'/studio?lang='+lang,{waitUntil:'networkidle'});
+   check(key+'/http',response?.ok());
+   check(key+'/locale',await page.locator('main').getAttribute('dir')===(lang==='ar'?'rtl':'ltr'));
+   check(key+'/generic',await page.locator('.studio-template').count()===4);
+   await page.locator('#studio-name').fill('GENERIC TEST');
+   const select=page.locator('#studio-liberal-profession'),preview=page.locator('.studio-main-sign-scroll svg');
+   check(key+'/professions',(await select.locator('option').all()).length===9);
+   const logo=Buffer.from(await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=96;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,96,96);x.fillStyle='#ea580c';x.fillRect(16,16,64,64);return c.toDataURL('image/png').split(',')[1];}),'base64');
+   for(const profession of professions){
+    await select.selectOption(profession);
+    check(key+'/'+profession+'/choices',await page.locator('[data-liberal-choice]').count()===4);
+    await page.locator('#studio-dental-fr').fill(fr);await page.locator('#studio-dental-ar').fill(ar);
+    if(profession==='AUT'){
+     check(key+'/AUT/activity-required',await page.locator('#studio-liberal-activity-fr').getAttribute('aria-required')==='true');
+     await page.locator('#studio-liberal-activity-fr').fill('ACTIVITE TEST');
+     await page.locator('#studio-liberal-activity-ar').fill('نشاط تجريبي');
+    }
+    for(const i of ['01','02','03','04']){
+     const model='LIB-'+profession+'-'+i,k=key+'/'+model;
+     await page.locator('[data-liberal-choice="'+model+'"]').click();
+     check(k+'/selected',await page.locator('[data-liberal-choice="'+model+'"]').getAttribute('aria-pressed')==='true');
+     for(const [index,mode] of ['plat','jour','nuit'].entries()){
+      await page.locator('.studio-views button').nth(index).click();
+      await page.evaluate(()=>document.fonts.ready);
+      check(k+'/'+mode+'/identity',await preview.getAttribute('data-liberal-model')===model&&await preview.getAttribute('data-liberal-view')===mode);
+      const geometry=await preview.locator('[data-studio-name="line"],[data-studio-secondary]').evaluateAll(ns=>ns.map(n=>{const b=n.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,text:n.textContent,name:n.getAttribute('data-studio-name')};}));
+      check(k+'/'+mode+'/names',geometry.some(b=>b.name==='line'&&b.text.includes(fr))&&geometry.some(b=>b.name==='line'&&b.text.includes(ar)),geometry);
+      check(k+'/'+mode+'/bounds',geometry.length>0&&geometry.every(b=>b.x>=-1&&b.y>=-1&&b.x+b.w<=1201&&b.y+b.h<=361),geometry);
+      check(k+'/'+mode+'/no-text-overlap',geometry.every((a,i)=>geometry.slice(i+1).every(b=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<=2||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<=2)),geometry);
+      check(k+'/'+mode+'/gate',await page.locator('.studio-gate button').isDisabled()&&await page.locator('[data-liberal-hold]').isVisible()&&await page.locator('#studio-price-review').count()===0);
+      check(k+'/'+mode+'/reflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      check(k+'/'+mode+'/unique-ids',await page.evaluate(()=>{const ids=[...document.querySelectorAll('.studio-dental-sign [id]')].map(e=>e.id);return ids.length===new Set(ids).size;}));
+      const name=key+'-'+model+'-'+mode+'.png';
+      await preview.screenshot({path:join(out,name),animations:'disabled'});report.captures.push(name);
+     }
+     const optional=page.locator('details.studio-liberal-fields');
+     if(await optional.count()){
+      if(await optional.getAttribute('open')===null)await optional.locator('summary').click();
+      const fields=optional.locator('input');
+      for(let j=0;j<await fields.count();j++){
+       const f=fields.nth(j),id=await f.getAttribute('id');
+       const val=id.endsWith('phone')?'0600000000':id.endsWith('email')?'test@example.invalid':id.endsWith('website')?'example.invalid':'TEST';
+       await f.fill(val);
+       check(k+'/optional/'+id,(await preview.textContent()).includes(val));
+       await f.fill('');
+      }
+      await optional.locator('summary').click();
+     }
+     await page.locator('#studio-logo-panel summary').click();
+     await page.locator('#studio-logo').setInputFiles({name:'test-only.png',mimeType:'image/png',buffer:logo});
+     await preview.locator('[data-studio-logo]').waitFor({state:'attached'});
+     check(k+'/raster-logo',(await preview.locator('[data-studio-logo]').getAttribute('href')).startsWith('data:image/png;'));
+     await page.locator('#studio-logo-panel .studio-text-button').click();
+     check(k+'/remove-logo',await preview.locator('[data-studio-logo]').count()===0);
+     if(i==='01'){
+      await page.locator('#studio-logo').setInputFiles({name:'test.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')});
+      check(k+'/reject-svg',await page.locator('#studio-logo-panel [role=alert]').isVisible());
+     }
+     await page.locator('#studio-logo-panel summary').click();
+    }
+    const full=key+'-'+profession+'-studio.png';await page.screenshot({path:join(out,full),fullPage:true,animations:'disabled'});report.captures.push(full);
+   }
+   await page.locator('#studio-dental-fr').fill('W'.repeat(33));
+   check(key+'/long-name-preserved',await page.locator('#studio-dental-fr').inputValue()==='W'.repeat(33));
+   check(key+'/long-warning',await page.locator('.studio-preview [role=alert]').isVisible());
+   await page.locator('.studio-dental-switch button').nth(0).click();
+   check(key+'/return-generic',await page.locator('#studio-name').inputValue()==='GENERIC TEST'&&await page.locator('.studio-template').count()===4);
+   check(key+'/page-errors',!errors.length,errors);check(key+'/external',!external.length,external);
+  }catch(e){report.errors.push({key,message:String(e)});}
+  finally{await page.close();}
+ }
+}finally{await browser.close();writeFileSync(join(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({checks:report.checks.length,passed:report.checks.filter(x=>x.pass).length,failed:report.checks.filter(x=>!x.pass),errors:report.errors,captures:report.captures.length}));}
+assert.equal(report.errors.length,0);assert.equal(report.checks.filter(x=>!x.pass).length,0);assert.equal(report.captures.length,416);
