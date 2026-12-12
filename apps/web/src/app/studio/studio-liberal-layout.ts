@@ -129,7 +129,10 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
      // With a fallback logo the entire name zone is scaled to 5/6; reserve extra width where side fields permit it.
      const widened=polish&&mediumNameWidth[model]&&w<mediumNameWidth[model]! ? mediumNameWidth[model]! : w;
      const adjusted=polish&&model==='LIB-CON-02'?{...n,props:{...n.props,x:550}}:polish&&model==='LIB-AUT-03'?{...n,props:{...n.props,x:454}}:n;
-     return textNode(adjusted,v,widened,baseline,cap,language,false,polish);
+     // R11 Chromium mobile: PHA-01 fallback logo scales the French name below 36 units.
+     // The left identity column has spare room between the imported logo and central emblem.
+     const nameWidth=polish&&model==='LIB-PHA-01'&&fallbackLogo&&language==='fr'?Math.max(widened,510):widened;
+     return textNode(adjusted,v,nameWidth,baseline,cap,language,false,polish);
     };
     if(model==='LIB-PHA-01'){
      // The reference's 140-unit circle is too narrow for a real identity.

@@ -158,3 +158,16 @@ test('R11: KIN-03 separates title from contact and CON-01 reserves the imported 
  const con=walk(liberalFace('LIB-CON-01',data,'fr').nodes);const logo=con.find(n=>n.tag==='image');
  assert.ok(con.filter(n=>n.props['data-studio-name']==='line').every(n=>Number(n.props.x)-320>=Number(logo.props.x)+Number(logo.props.width)+16));
 });
+
+
+test('R12: PHA-01 fallback logo compensates the French medium name for the scaled identity column',()=>{
+ const data={...blank,fr:'EXEMPLE ALPHA TEST',ar:'اسم تجريبي للاختبار'};
+ const name=(f,lang)=>walk(f.nodes).find(n=>n.props['data-studio-name']==='line'&&n.props.xmlLang===lang);
+ for(const lang of ['fr','ar']){
+  const plain=liberalFace('LIB-PHA-01',data,lang),withLogo=liberalFace('LIB-PHA-01',{...data,logo:sampleLogo},lang);
+  assert.equal(withLogo.fallbackLogo,true);assert.equal(withLogo.adapt,false);
+  assert.equal(name(withLogo,'fr').text,data.fr);assert.equal(name(withLogo,'ar').text,data.ar);
+  assert.ok(Number(name(withLogo,'fr').props.fontSize)>Number(name(plain,'fr').props.fontSize));
+  assert.equal(name(withLogo,'ar').props.fontSize,name(plain,'ar').props.fontSize);
+ }
+});
