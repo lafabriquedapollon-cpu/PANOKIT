@@ -3,3 +3,8 @@
 .studio-page .studio-liberal-select select:focus-visible{outline:2px solid #b84b00;outline-offset:2px;}
 .studio-page .studio-dental-tile .studio-liberal-sign{aspect-ratio:10/3;}
 .studio-page .studio-liberal-fields label{display:block;margin-top:8px;}
+
+/* FONT-03: pinned, self-hosted OFL assets. No runtime requests to external font services. */
+@font-face{font-family:'PANOKIT Raleway';src:url('/fonts/studio/Raleway.ttf') format('truetype');font-style:normal;font-weight:100 900;font-display:block;}
+@font-face{font-family:'PANOKIT Heebo';src:url('/fonts/studio/Heebo.ttf') format('truetype');font-style:normal;font-weight:100 900;font-display:block;}
+.studio-liberal-sign text[data-studio-font]{font-synthesis:none;}

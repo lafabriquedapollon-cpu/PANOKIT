@@ -183,3 +183,18 @@ test('R14: ARC-01/02 and EXP-02 reserve an inward identity column without droppi
   if(identity.ar)assert.ok(names.some(n=>n.text===identity.ar),model);
  }
 });
+
+test('FONT-03: Latin ARC personalization only, masters/Arabic/EXP-02 unchanged',()=>{
+ for(const [model,family,nameWeight,titleWeight] of [['LIB-ARC-01','PANOKIT Raleway',300,300],['LIB-ARC-02','PANOKIT Heebo',700,400]]){
+  for(const logo of [null,sampleLogo])for(const lang of ['fr','ar']){
+   const f=liberalFace(model,{...blank,fr:'EXEMPLE ALPHA',ar:'اسم تجريبي',logo},lang);
+   const ns=walk(f.nodes).filter(n=>n.tag==='text');
+   const latin=ns.filter(n=>n.props.xmlLang==='fr'&&(n.props['data-studio-name']==='line'||n.props['data-studio-secondary']==='title'));
+   assert.ok(latin.some(n=>n.props['data-studio-name']==='line'));
+   for(const n of latin){assert.equal(n.props['data-studio-font'],family);assert.equal(Number(n.props.fontWeight),n.props['data-studio-name']==='line'?nameWeight:titleWeight);assert.ok(n.props.fontFamily.includes(family));}
+   for(const n of ns.filter(n=>n.props.xmlLang==='ar')){assert.ok(n.props.fontFamily.includes('Noto Sans Arabic'));assert.equal(n.props.direction,'rtl');assert.equal(n.props['data-studio-font'],undefined);}
+  }
+  assert.ok(walk(liberalFace(model,blank,'fr').nodes).every(n=>!n.props['data-studio-font']));
+ }
+ assert.ok(walk(liberalFace('LIB-EXP-02',{...blank,fr:'EXEMPLE ALPHA'},'fr').nodes).every(n=>!n.props['data-studio-font']));
+});

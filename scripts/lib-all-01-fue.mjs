@@ -87,6 +87,16 @@ try {
      for(const [index,mode] of ['plat','jour','nuit'].entries()){
       await page.locator('.studio-views button').nth(index).click();
       await page.evaluate(()=>document.fonts.ready);
+      if(model==='LIB-ARC-01'||model==='LIB-ARC-02'){
+       const fonts=await preview.evaluate(async(svg,model)=>{
+        const family=model==='LIB-ARC-01'?'PANOKIT Raleway':'PANOKIT Heebo';
+        const latin=[...svg.querySelectorAll('text')].filter(n=>n.getAttribute('xml:lang')==='fr'&&(n.getAttribute('data-studio-name')==='line'||n.getAttribute('data-studio-secondary')==='title'));
+        const results=[];
+        for(const n of latin){const expected=model==='LIB-ARC-01'?300:n.getAttribute('data-studio-name')==='line'?700:400;const style=getComputedStyle(n);const faces=await document.fonts.load(expected+' 36px "'+family+'"',n.textContent);results.push({name:n.getAttribute('data-studio-name'),text:n.textContent,expected,weight:Number(style.fontWeight),family:style.fontFamily,loaded:faces.length>0&&faces.every(f=>f.status==='loaded'&&f.family.replace(/["']/g,'')===family)});}
+        return {family,results};
+       },model);
+       check(k+'/'+mode+'/FONT-03-loaded',fonts.results.some(n=>n.name==='line')&&fonts.results.every(n=>n.loaded&&n.weight===n.expected&&n.family.includes(fonts.family)),fonts);
+      }
       check(k+'/'+mode+'/identity',await preview.getAttribute('data-liberal-model')===model&&await preview.getAttribute('data-liberal-view')===mode);
       const geometry=await preview.locator('[data-studio-name="line"],[data-studio-secondary]').evaluateAll(ns=>ns.map(n=>{const b=n.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height,text:n.textContent,name:n.getAttribute('data-studio-name')};}));
       check(k+'/'+mode+'/names',geometry.some(b=>b.name==='line'&&b.text.includes(fr))&&geometry.some(b=>b.name==='line'&&b.text.includes(ar)),geometry);

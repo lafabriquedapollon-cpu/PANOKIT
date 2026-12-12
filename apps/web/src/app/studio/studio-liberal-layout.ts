@@ -254,6 +254,16 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
   const first=(names.fr||names.ar).trim().split(/\s+/u).filter(Boolean).slice(0,2).map(w=>Array.from(w)[0]).join('');
   if(first)nodes.push({tag:'text',props:{x:600,y:177,fontFamily:'Arial, sans-serif',fontSize:58,fontWeight:700,textAnchor:'middle',fill:'#071C0D',direction:arabic.test(first)?'rtl':'ltr',unicodeBidi:'plaintext'},text:first});
  }
+ // FONT-03: scoped Latin personalization; preserve source masters and Arabic glyph runs.
+ if(!untouched&&!invalidIdentity&&(model==='LIB-ARC-01'||model==='LIB-ARC-02')){
+  for(const n of nodes){
+   if(n.tag!=='text'||n.props.xmlLang!=='fr'||!n.text||arabic.test(n.text))continue;
+   const name=n.props['data-studio-name']==='line';
+   if(!name&&n.props['data-studio-secondary']!=='title')continue;
+   const family=model==='LIB-ARC-01'?'PANOKIT Raleway':'PANOKIT Heebo';
+   n.props={...n.props,fontFamily:`'${family}', Arial, sans-serif`,fontWeight:model==='LIB-ARC-01'?300:name?700:400,'data-studio-font':family};
+  }
+ }
  // Never overlay a name with a logo on a reference without an emblem. Reserve a separate zone.
  // This optional adaptation is flagged to the user, not claimed as the approved appearance.
  if(fallbackLogo&&logo){const base=nodes.shift();return {nodes:[...(base?[base]:[]),img(logo,[18,78,164,204]),{tag:'g',props:{transform:'translate(198 30) scale(.833333)'},children:base?[base,...nodes]:nodes}],fallbackLogo,adapt};}
