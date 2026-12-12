@@ -19,3 +19,16 @@ for(const m of LIBERAL_MODELS){
  test(m.id+' imported raster only, no external logo URL',()=>{const good=liberalFace(m.id,{...blank,fr:'EXEMPLE',logo:sampleLogo},'fr');assert.equal(walk(good.nodes).filter(n=>n.tag==='image').length,1);assert.equal(walk(good.nodes).find(n=>n.tag==='image').props.href,sampleLogo);for(const logo of ['https://example.invalid/a.png','data:image/svg+xml;base64,PHN2Zz4=','javascript:alert(1)'])assert.equal(walk(liberalFace(m.id,{...blank,fr:'EXEMPLE',logo},'fr').nodes).filter(n=>n.tag==='image').length,0);});
  test(m.id+' conditional activity and option fields',()=>{assert.equal(liberalActivityMissing(m.id,blank),m.profession==='AUT');assert.equal(liberalActivityMissing(m.id,{...blank,activityAr:'نشاط'}),false);if(m.profession==='AUT')assert.ok(liberalFields(m.id).includes('activity'));const f=liberalFace(m.id,{...blank,fr:'EXEMPLE',activityFr:'ACTIVITE TEST',detail:'DETAIL TEST',phone:'0600000000',email:'test@example.invalid',website:'example.invalid'},'fr');assert.equal(f.adapt,false);assert.equal(liberalNeedsAdaptation({...blank,detail:'A'.repeat(81)}),true);});
 }
+
+test('browser R1 regression: bilingual baseline separation in eleven models',()=>{
+ const ids=['AVO-03','AVO-04','NOT-03','NOT-04','ARC-03','ARC-04','EXP-02','EXP-04','CON-02','AUT-03','AUT-04'];
+ for(const id of ids){
+  const m='LIB-'+id,source=liberalDefinition(m).nodes.find(n=>n.slot?.kind==='name'&&n.slot.language==='both');
+  const data={...blank,fr:'AMINE TEST',ar:'أمين اختبار',activityFr:'ACTIVITE TEST',activityAr:'نشاط تجريبي'};
+  for(const lang of ['fr','ar']){
+   const lines=walk(liberalFace(m,data,lang).nodes).filter(n=>n.props['data-studio-name']==='line');
+   assert.equal(lines.length,2,m);
+   assert.ok(Number(lines[1].props.y)-Number(lines[0].props.y)>Number(source.props.fontSize)*.59+5,m);
+  }
+ }
+});

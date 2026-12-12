@@ -57,7 +57,16 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
     const composed=(k==='ar'?slot.ar:slot.fr).replace('{name}',()=>value);
     // For source monolingual slots, two identities use their own lines in the approved name zone.
     const two=keys.length===2;const size=two?max*.46:max;
-    const rendered=textNode(node,composed,slot.width,two?y-max*.54+i*max*.59:y,size,k);
+    // Real Chromium geometry (FR/AR, mobile/desktop) exposed tighter font metrics
+    // than the offline estimates. Preserve the master and monolingual layout.
+    const spacing: Partial<Record<LiberalModel, readonly [number,number]>>={
+     'LIB-AVO-03':[3,15],'LIB-AVO-04':[-4,9],'LIB-NOT-03':[-2,6],
+     'LIB-NOT-04':[-4,9],'LIB-ARC-03':[-4,9],'LIB-ARC-04':[-4,9],
+     'LIB-EXP-02':[-4,9],'LIB-EXP-04':[-4,9],'LIB-CON-02':[-4,9],
+     'LIB-AUT-03':[-6,5],'LIB-AUT-04':[-6,9],
+    };
+    const delta=two?(spacing[model]?.[i]??0):0;
+    const rendered=textNode(node,composed,slot.width,two?y-max*.54+i*max*.59+delta:y,size,k);
     if(invalidIdentity)rendered.props['data-studio-name']='adapt';
     else if(Number(rendered.props.fontSize)<Math.min(14,max*.45))adapt=true;
     nodes.push(rendered);
@@ -67,7 +76,13 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
    let value=k==='ar'?slot.ar:(node.text??'');
    if(model==='LIB-KIN-02'&&k==='fr')value='Kinésithérapie';
    if(model==='LIB-CON-03'&&k==='fr')value='CONSEIL';
-   if(value)nodes.push(textNode(node,value,slot.width,model==='LIB-AVO-03'&&k==='ar'&&index===4?y-14:y,max,k));
+   if(value){
+    const topAvocat=model==='LIB-AVO-03'&&index===4;
+    const notaireTitle=model==='LIB-NOT-03'&&(index===5||index===6);
+    const titleY=topAvocat?y-(k==='ar'?14:6):y;
+    const titleMax=topAvocat?max*.90:notaireTitle?max*.85:max;
+    nodes.push(textNode(node,value,slot.width,titleY,titleMax,k));
+   }
   }else{
    const k=slot.language==='both'?choose:slot.language;
    let value=slot.field==='activity'?safe(k==='ar'?data.activityAr:data.activityFr):safe(data[slot.field]);
