@@ -21,8 +21,9 @@ try{
   copyFileSync(join(folder,'ac01-projection.test.cjs'),join(work,'tests','ac01.test.cjs'));
   copyFileSync(join(folder,'lot2-draft.test.cjs'),join(work,'tests','lot2-draft.test.cjs'));
   copyFileSync(join(folder,'lot2-save-command.test.cjs'),join(work,'tests','lot2-save-command.test.cjs'));
-  run([tsc,'--strict','--target','es2022','--module','commonjs','--moduleResolution','node','--rootDir',source,'--outDir',join(work,'build'),...['ac01-projection.ts','read-model.ts','field-presentation.ts','draft-contract.ts'].map(name=>join(source,name))]);
-  run(['--test',join(work,'tests','ac01.test.cjs'),join(work,'tests','lot2-draft.test.cjs'),join(work,'tests','lot2-save-command.test.cjs')]);
+  copyFileSync(join(folder,'lot2-review-readback.test.cjs'),join(work,'tests','lot2-review-readback.test.cjs'));
+  run([tsc,'--strict','--target','es2022','--module','commonjs','--moduleResolution','node','--rootDir',source,'--outDir',join(work,'build'),...['ac01-projection.ts','read-model.ts','field-presentation.ts','draft-contract.ts','review-contract.ts'].map(name=>join(source,name))]);
+  run(['--test',join(work,'tests','ac01.test.cjs'),join(work,'tests','lot2-draft.test.cjs'),join(work,'tests','lot2-save-command.test.cjs'),join(work,'tests','lot2-review-readback.test.cjs')]);
 }finally{
   rmSync(work,{recursive:true,force:true});
 }
