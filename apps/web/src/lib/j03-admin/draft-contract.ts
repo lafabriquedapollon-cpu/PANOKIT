@@ -116,3 +116,33 @@ export async function saveAndReopenDraft(port:LabDraftPort,snapshot:DraftSnapsho
   return read;
  }catch{return {ok:false,reason:'unavailable'};}
 }
+
+/** Bridge the existing editor DTO to the existing server command envelope.
+ * Descriptive drafts only: evidence kinds are not server-verified references.
+ * The caller supplies an authorized transport; this does not install one. */
+export interface DraftCommandTransport {
+ open(formatId:string):Promise<unknown>;
+ execute(raw:string):Promise<unknown>;
+}
+export function createDescriptiveDraftPort(transport:DraftCommandTransport):LabDraftPort{
+ return {
+  open:id=>transport.open(id),
+  async save(input):Promise<DraftResult<Summary>>{
+   let raw:string;
+   try{
+    const c=parseDraftSaveCommand(input);
+    if(c.draft.evidence.length!==0)return {ok:false,reason:'unavailable'};
+    const draft=toModelDraft(c.draft,fail);
+    const encoder=new TextEncoder();
+    if(encoder.encode(JSON.stringify(draft)).byteLength>262144)return {ok:false,reason:'invalid'};
+    raw=JSON.stringify({commandId:c.commandId,formatId:c.formatId,expectedSequence:c.expectedSequence,action:'edit',draft});
+    if(encoder.encode(raw).byteLength>300000)return {ok:false,reason:'invalid'};
+   }catch{return {ok:false,reason:'invalid'};}
+   try{
+    const r=await transport.execute(raw);
+    if(exact(r,['ok','receipt','replayed'])&&r.ok===true&&typeof r.replayed==='boolean')return {ok:true,value:parseSummary(r.receipt)};
+    return parseDraftResult(r,()=>fail());
+   }catch{return {ok:false,reason:'unavailable'};}
+  },
+ };
+}
