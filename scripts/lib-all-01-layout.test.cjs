@@ -32,3 +32,22 @@ test('browser R1 regression: bilingual baseline separation in eleven models',()=
   }
  }
 });
+
+test('R3: short bilingual PHA-01 identity uses the two columns, not an adaptation warning',()=>{
+ const f=liberalFace('LIB-PHA-01',{...blank,fr:'AMINE TEST',ar:'أمين اختبار'},'fr');
+ assert.equal(f.adapt,false);
+ const names=walk(f.nodes).filter(n=>n.props['data-studio-name']==='line');
+ assert.equal(names.length,2);
+ assert.deepEqual(names.map(n=>Number(n.props.x)).sort((a,b)=>a-b),[264,933]);
+ assert.ok(names.every(n=>Number(n.props.fontSize)>=30));
+});
+test('R3: personalized low-contrast palettes meet 4.5:1 for the identified single-zone text',()=>{
+ const cases=['LIB-PHA-02','LIB-PHA-03','LIB-KIN-02','LIB-KIN-03','LIB-AVO-02','LIB-NOT-02','LIB-EXP-02','LIB-CON-01','LIB-CON-02','LIB-AUT-01'];
+ const luminance=h=>{let s=h.slice(1);if(s.length===3)s=[...s].map(c=>c+c).join('');return [0,2,4].map(i=>parseInt(s.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);};
+ for(const model of cases){
+  const f=liberalFace(model,{...blank,fr:'AMINE TEST',ar:'أمين اختبار',activityFr:'ACTIVITE TEST',activityAr:'نشاط تجريبي'},'fr');
+  const bg=luminance(f.nodes[0].props.fill);
+  const nodes=walk(f.nodes).filter(n=>n.props['data-studio-name']==='line'||n.props['data-studio-secondary']==='title');
+  for(const n of nodes){const fg=luminance(n.props.fill);assert.ok((Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)>=4.5,model+' '+n.text);}
+ }
+});

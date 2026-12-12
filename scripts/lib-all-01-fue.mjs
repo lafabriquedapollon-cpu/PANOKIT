@@ -50,6 +50,7 @@ try {
       check(k+'/'+mode+'/no-text-overlap',geometry.every((a,i)=>geometry.slice(i+1).every(b=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<=2||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<=2)),geometry);
       check(k+'/'+mode+'/gate',await page.locator('.studio-gate button').isDisabled()&&await page.locator('[data-liberal-hold]').isVisible()&&await page.locator('#studio-price-review').count()===0);
       check(k+'/'+mode+'/reflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      check(k+'/'+mode+'/short-name-no-adaptation',await preview.locator('rect[stroke-dasharray="8 6"]').count()===0);
       check(k+'/'+mode+'/unique-ids',await page.evaluate(()=>{const ids=[...document.querySelectorAll('.studio-dental-sign [id]')].map(e=>e.id);return ids.length===new Set(ids).size;}));
       const name=key+'-'+model+'-'+mode+'.png';
       await preview.screenshot({path:join(out,name),animations:'disabled'});report.captures.push(name);
