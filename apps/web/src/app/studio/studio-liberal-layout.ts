@@ -88,7 +88,7 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
     if(first){
      const box=definition.mark.box;const p={...node.props,fontWeight:'700',letterSpacing:0};
      const mark={...node,props:p};
-     nodes.push(textNode(mark,first,Math.min(box[2]*.45,90),Number(p.y)+12,Math.min(box[2]*.30,56),arabic.test(first)?'ar':'fr'));
+     nodes.push(textNode(mark,first,Math.min(box[2]*.45,90),Number(node.props.y)+12,Math.min(box[2]*.30,56),arabic.test(first)?'ar':'fr'));
     }
    }
    else if(model==='LIB-CON-04'&&data.symbol&&!logo&&node.text){const word=(names.fr||names.ar).trim();const initials=Array.from(word.replace(/\s/g,''));const value=node.text==='N'?initials[0]:initials[1];if(value)nodes.push(textNode(node,value,115,Number(node.props.y),Number(node.props.fontSize),arabic.test(value)?'ar':'fr'));}
