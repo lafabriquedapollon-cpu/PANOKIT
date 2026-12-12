@@ -274,6 +274,42 @@ try{
   assert.deepEqual((await admin.query('select state from '+ns+'industrial_events where format_id=$1 and sequence in (7,8,11,13) order by sequence',[validationFormat])).rows.map(x=>x.state),['approved','withdrawn','rejected','submitted']);
  });
  assert.equal(lifecyclePassed,4);console.log('LIFECYCLE01_RESULT '+JSON.stringify({passed:lifecyclePassed,failed:0,notRun:0}));
+ // READ01: reuse the existing Dashboard projection and the same candidate storage.
+ const {createIndustrialPgAdminReadPort}=req(join(process.env.J03_PORT,'../industrial-pg-draft.js'));
+ const dashboardReader='00000000-0000-4000-8000-000000000106';
+ await admin.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'contributor',ARRAY['read_summary','read_technical','read_history'])",[validationFormat,dashboardReader]);
+ const dashboardRead=createIndustrialPgAdminReadPort({async connect(){
+  const c=await connect('postgres',pw);return {query:(sql,args)=>c.query(sql,args),async release(){await c.end();clients.splice(clients.indexOf(c),1);}};
+ }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?dashboardReader:null;}});
+ const filter={limit:20,cursor:null,query:'',state:null};
+ let readPassed=0;
+ async function readTest(name,fn){await fn();readPassed++;console.log('READ01 '+JSON.stringify({name,status:'PASS'}));}
+ await readTest('list shows only assigned dossiers and current nonorderable summary',async()=>{
+  assert.deepEqual(await dashboardRead.list('UNVERIFIED',filter),{ok:false,reason:'denied'});
+  const r=await dashboardRead.list('TEST_ONLY',filter);
+  assert.deepEqual(r,{ok:true,value:{items:[{formatId:validationFormat,sequence:13,revision:4,state:'submitted',orderable:false}],nextCursor:null}});
+  assert.deepEqual(await dashboardRead.detail('TEST_ONLY',scopeFormat,'summary'),{ok:false,reason:'denied'});
+ });
+ await readTest('technical projection preserves actual correction and hides restricted fields',async()=>{
+  const r=await dashboardRead.detail('TEST_ONLY',validationFormat,'technical');assert.equal(r.ok,true);
+  assert.equal(r.value.data.legacy.labelFr,'TEST corrected');assert.equal(r.value.summary.sequence,13);
+  assert(!JSON.stringify(r).includes('factoryCostMinor'));assert(!JSON.stringify(r).includes('privateRef'));
+  for(const section of ['commercial','evidence'])assert.deepEqual(await dashboardRead.detail('TEST_ONLY',validationFormat,section),{ok:false,reason:'denied'});
+ });
+ await readTest('history is paginated, bound to current actor and contains no private fields',async()=>{
+  const a=await dashboardRead.history('TEST_ONLY',validationFormat,{limit:5,cursor:null});assert.equal(a.ok,true);
+  assert.equal(a.value.items.length,5);assert(a.value.nextCursor);
+  const b=await dashboardRead.history('TEST_ONLY',validationFormat,{limit:5,cursor:a.value.nextCursor});assert.equal(b.ok,true);assert.equal(b.value.items[0].sequence,6);
+  assert.deepEqual(await dashboardRead.history('TEST_ONLY',validationFormat,{limit:4,cursor:a.value.nextCursor}),{ok:false,reason:'conflict'});
+  assert.deepEqual(Object.keys(b.value.items[0]).sort(),['revision','sequence','state']);
+ });
+ await readTest('revoked reader loses detail, history and list access immediately',async()=>{
+  await admin.query('update '+ns+'industrial_assignments set revoked_at=clock_timestamp() where format_id=$1 and actor_id=$2',[validationFormat,dashboardReader]);
+  assert.deepEqual(await dashboardRead.detail('TEST_ONLY',validationFormat,'technical'),{ok:false,reason:'denied'});
+  assert.deepEqual(await dashboardRead.history('TEST_ONLY',validationFormat,{limit:5,cursor:null}),{ok:false,reason:'denied'});
+  assert.deepEqual(await dashboardRead.list('TEST_ONLY',filter),{ok:true,value:{items:[],nextCursor:null}});
+ });
+ assert.equal(readPassed,4);console.log('READ01_RESULT '+JSON.stringify({passed:readPassed,failed:0,notRun:0}));
 
 
 }finally{for(const c of clients)await c.end();if(started||attempted){if(started)await pg.stop();}rmSync(dir,{recursive:true,force:true});assert(!started||attempted);console.log('J03_C_CLEANUP PASS')}

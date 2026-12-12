@@ -1,3 +1,4 @@
+import {formatIdOk,parseList,parsePage,project,ReadPager,readError,readOk,type ReadResult,type Page,type Summary,type Detail,type HistoryRow,type ReadSection} from './admin-read-policy';
 import {parseDraft,draftFingerprint,parseTechnicalDraftPatch,mergeTechnicalDraftPatch,prepareIndustrialSubmission,loadIndustrialSubmission,planIndustrialReview,hasIndependentPositiveReview,matchesIndustrialDecisionBinding,verifiedIndustrialProof,validIndustrialDecisionReason,type IndustrialReviewBinding,type State} from './industrial-management';
 import {parseIndustrialCommand,parseTechnicalDraftCommand,parseIndustrialReviewCommand,industrialCommandFingerprint,type CommandResult,type IndustrialWriteTransactionPort} from './industrial-write-contract';
 
@@ -137,4 +138,91 @@ export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:Ind
    return error('unavailable');
   }finally{if(tx){try{await tx.release(destroy);}catch{/* release is not a retry or evidence of persistence */}}}
  }};
+}
+
+/** Private candidate read projection for the existing Dashboard contract. Same
+ * required transaction-scoped session port; no real provider, route or grants. */
+export function createIndustrialPgAdminReadPort(pool:IndustrialDraftPool,session:IndustrialDraftSession){
+ const pager=new ReadPager();
+ const states:readonly State[]=['draft','submitted','approved','rejected','withdrawn'];
+ const stateOk=(s:unknown):s is State=>typeof s==='string'&&states.includes(s as State);
+ const readSummary=(r:Record<string,unknown>):Summary=>{
+  if(!formatIdOk(r.format_id)||!bounded(r.sequence,1,4096)||!bounded(r.revision,1,1024)||r.revision>r.sequence||!stateOk(r.state))throw Error('invalid summary');
+  return Object.freeze({formatId:r.format_id,sequence:r.sequence,revision:r.revision,state:r.state,orderable:false});
+ };
+ const run=async<T>(credential:unknown,fn:(tx:IndustrialDraftConnection,actor:string)=>Promise<ReadResult<T>>):Promise<ReadResult<T>>=>{
+  let tx:IndustrialDraftConnection|undefined;let destroy=false;
+  try{
+   tx=await pool.connect();await tx.query('BEGIN');
+   const actor=await session.lockVerifiedActor(tx,credential);
+   const result=uuid(actor)?await fn(tx,actor):readError('denied');
+   await tx.query(result.ok?'COMMIT':'ROLLBACK');return result;
+  }catch{destroy=true;if(tx){try{await tx.query('ROLLBACK');}catch{/* fail closed */}}return readError('unavailable');}
+  finally{if(tx){try{await tx.release(destroy);}catch{/* no retries */}}}
+ };
+ // Same lock ordering as the existing write port: dossier then assignment.
+ const authorized=async(tx:IndustrialDraftConnection,actor:string,id:string,cap:string):Promise<Record<string,unknown>|null>=>{
+  const d=await tx.query('select format_id,sequence,revision,state from '+ns+'industrial_dossiers where format_id=$1 for share',[id]);
+  if(d.rows.length!==1)return null;
+  const caps=cap==='read_summary'?['read_summary']:['read_summary',cap];
+  const a=await tx.query('select actor_id::text as actor from '+ns+'industrial_assignments where format_id=$1 and actor_id=$2 and revoked_at is null and capabilities @> $3::text[] for share',[id,actor,caps]);
+  return a.rows.length===1&&a.rows[0].actor===actor?d.rows[0]:null;
+ };
+ return {
+  async list(credential:unknown,input:unknown):Promise<ReadResult<Page<Summary>>>{
+   const q=parseList(input);if(!q)return readError('invalid');
+   return run(credential,async(tx,actor)=>{
+    // Bound candidate scope; refuse rather than truncate the cursor's visible set.
+    const candidates=await tx.query('select d.format_id from '+ns+'industrial_dossiers d join '+ns+"industrial_assignments a on a.format_id=d.format_id where a.actor_id=$1 and a.revoked_at is null and a.capabilities @> ARRAY['read_summary']::text[] and d.sequence>0 and position($2 in d.format_id)>0 and ($3::text is null or d.state=$3) order by d.format_id limit 257",[actor,q.query,q.state]);
+    if(candidates.rows.length>256)return readError('unavailable');
+    const rows:Summary[]=[];
+    for(const candidate of candidates.rows){
+     if(!formatIdOk(candidate.format_id))throw Error('invalid format');
+     const r=await authorized(tx,actor,candidate.format_id,'read_summary');
+     if(!r)return readError('conflict');
+     const item=readSummary(r);
+     if(item.formatId.includes(q.query)&&(q.state===null||q.state===item.state))rows.push(item);
+    }
+    return pager.page(rows,q,['pg-list',actor,q.query,q.state]);
+   });
+  },
+  async detail(credential:unknown,formatId:unknown,section:unknown):Promise<ReadResult<Detail>>{
+   if(!formatIdOk(formatId)||typeof section!=='string'||!['summary','technical','commercial','evidence'].includes(section))return readError('invalid');
+   const sec=section as ReadSection;
+   return run(credential,async(tx,actor)=>{
+    const r=await authorized(tx,actor,formatId,'read_'+sec);if(!r)return readError('denied');
+    if(r.sequence===0)return readError('missing');
+    const summary=readSummary(r);
+    if(sec==='summary')return readOk({summary,section:sec,data:Object.freeze({})});
+    const rev=await tx.query('select draft,draft_digest from '+ns+'industrial_revisions where format_id=$1 and revision=$2',[formatId,summary.revision]);
+    const ev=await tx.query('select state,revision,legacy_digest,digest from '+ns+'industrial_events where format_id=$1 and sequence=$2',[formatId,summary.sequence]);
+    requireOne(rev.rows);requireOne(ev.rows);
+    const draft=parseDraft(rev.rows[0].draft),e=ev.rows[0];
+    if(draftFingerprint(draft)!==rev.rows[0].draft_digest||e.state!==summary.state||e.revision!==summary.revision)throw Error('invalid history');
+    let legacyDigest:string|null=null,digest:string|null=null;
+    if(summary.state!=='draft'){
+     const b=prepareIndustrialSubmission(formatId,summary.revision,draft,rev.rows[0].draft_digest);
+     if(!b||b.legacyDigest!==e.legacy_digest||b.digest!==e.digest)throw Error('invalid binding');
+     legacyDigest=b.legacyDigest;digest=b.digest;
+    }else if(e.legacy_digest!==null||e.digest!==null)throw Error('invalid draft event');
+    return readOk(project({formatId,sequence:summary.sequence,revision:summary.revision,state:summary.state,draft,legacyDigest,digest},sec));
+   });
+  },
+  async history(credential:unknown,formatId:unknown,input:unknown):Promise<ReadResult<Page<HistoryRow>>>{
+   const q=parsePage(input);if(!formatIdOk(formatId)||!q)return readError('invalid');
+   return run(credential,async(tx,actor)=>{
+    const r=await authorized(tx,actor,formatId,'read_history');if(!r)return readError('denied');
+    if(r.sequence===0)return readError('missing');
+    const summary=readSummary(r);
+    const events=await tx.query('select sequence,revision,state from '+ns+'industrial_events where format_id=$1 order by sequence limit 4097',[formatId]);
+    if(events.rows.length!==summary.sequence)throw Error('invalid event count');
+    const rows:HistoryRow[]=events.rows.map((e,i)=>{
+     if(e.sequence!==i+1||!bounded(e.revision,1,1024)||e.revision>i+1||!stateOk(e.state))throw Error('invalid event');
+     return Object.freeze({sequence:i+1,revision:e.revision,state:e.state});
+    });
+    const last=rows[rows.length-1];if(last.revision!==summary.revision||last.state!==summary.state)throw Error('invalid event head');
+    return pager.page(rows,q,['pg-history',actor,formatId]);
+   });
+  }
+ };
 }
