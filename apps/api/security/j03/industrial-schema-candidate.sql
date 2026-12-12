@@ -46,13 +46,16 @@ CREATE TABLE panokit_industrial_private.industrial_events (
 CREATE TABLE panokit_industrial_private.industrial_reviews (
  format_id text NOT NULL, review_id bigint GENERATED ALWAYS AS IDENTITY,
  revision integer NOT NULL, controller uuid NOT NULL,
+ event_sequence integer NOT NULL CHECK(event_sequence BETWEEN 1 AND 4096),
  legacy_digest text NOT NULL CHECK(legacy_digest ~ '^[a-f0-9]{64}$'),
  digest text NOT NULL CHECK(digest ~ '^[a-f0-9]{64}$'),
  decision text NOT NULL CHECK(decision IN ('positive','correction')),
  reason text, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(format_id,review_id),
+ UNIQUE(format_id,event_sequence),
+ FOREIGN KEY(format_id,event_sequence) REFERENCES panokit_industrial_private.industrial_events(format_id,sequence),
  FOREIGN KEY(format_id,revision) REFERENCES panokit_industrial_private.industrial_revisions(format_id,revision),
- CHECK(decision<>'correction' OR (reason IS NOT NULL AND length(reason)>0))
+ CHECK((decision='correction' AND reason IS NOT NULL AND length(reason)>0) OR (decision='positive' AND reason IS NULL))
 );
 CREATE TABLE panokit_industrial_private.industrial_receipts (
  actor_id uuid NOT NULL, format_id text NOT NULL,

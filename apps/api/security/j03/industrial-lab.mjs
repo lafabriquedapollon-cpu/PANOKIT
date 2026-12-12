@@ -170,5 +170,55 @@ try{
  });
  assert.equal(validationPassed,3);console.log('VALIDATION01_RESULT '+JSON.stringify({passed:validationPassed,failed:0,notRun:0}));
 
+ // REVIEW01: same disposable PG17 database and synthetic identities/evidence.
+ const controller='00000000-0000-4000-8000-000000000103',approvingActor='00000000-0000-4000-8000-000000000104';
+ await admin.query('insert into '+ns+"industrial_assignments(format_id,actor_id,responsibility,capabilities) values($1,$2,'controller',ARRAY['review']),($1,$3,'approver',ARRAY['approve','reject'])",[validationFormat,controller,approvingActor]);
+ const verifiedFixture={async verify(_tx,_doc,b){return {...b,verified:true,proofRef:'TEST_ONLY_PROOF'};}};
+ const reviewPort=(who,proof,failReceipt=false)=>createIndustrialPgDraftPort({async connect(){
+  const c=await connect('postgres',pw);return {query(sql,args){if(failReceipt&&sql.startsWith('insert into '+ns+'industrial_receipts'))return c.query(sql,[...args.slice(0,3),'INVALID',args[4]]);return c.query(sql,args);},async release(){await c.end();clients.splice(clients.indexOf(c),1);}};
+ }},{async lockVerifiedActor(_tx,credential){return credential==='TEST_ONLY'?who:null;}},proof);
+ const bRow=(await admin.query('select legacy_digest as "legacyDigest",digest from '+ns+'industrial_events where format_id=$1 and sequence=3',[validationFormat])).rows[0];
+ const binding={formatId:validationFormat,revision:2,...bRow},decisionBinding={revision:2,...bRow};
+ const reviewRaw=(sequence,id,decision='positive',reason,b=binding)=>JSON.stringify({commandId:id,formatId:validationFormat,expectedSequence:sequence,action:'review',binding:b,decision,...(reason===undefined?{}:{reason})});
+ const approveRaw=(sequence,id,b=decisionBinding)=>JSON.stringify({commandId:id,formatId:validationFormat,expectedSequence:sequence,action:'approve',binding:b});
+ const reviewCount=async()=>Number(await scalar(admin,'select count(*) from '+ns+'industrial_reviews where format_id=$1',[validationFormat]));
+ let reviewPassed=0;
+ async function reviewTest(name,fn){await fn();reviewPassed++;console.log('REVIEW01 '+JSON.stringify({name,status:'PASS'}));}
+ await reviewTest('approval without review and unauthorized review denied',async()=>{
+  assert.deepEqual(await reviewPort(approvingActor,verifiedFixture).execute('TEST_ONLY',approveRaw(3,'REVIEW_APPROVE_01')),{ok:false,reason:'unverified'});
+  assert.deepEqual(await reviewPort(approvingActor).execute('TEST_ONLY',reviewRaw(3,'REVIEW_CONTROL_01')),{ok:false,reason:'denied'});
+  assert.deepEqual(await reviewPort(controller).execute('TEST_ONLY',reviewRaw(3,'REVIEW_CONTROL_01','positive',undefined,{...binding,revision:1})),{ok:false,reason:'invalid'});
+  assert.equal(await reviewCount(),0);
+ });
+ await reviewTest('positive review atomic replay and rollback',async()=>{
+  const raw=reviewRaw(3,'REVIEW_CONTROL_02');
+  assert.deepEqual(await reviewPort(controller,undefined,true).execute('TEST_ONLY',raw),{ok:false,reason:'unavailable'});
+  assert.equal(await reviewCount(),0);assert.equal((await readV()).sequence,3);
+  const result=await reviewPort(controller).execute('TEST_ONLY',raw);
+  assert.deepEqual(result,{ok:true,receipt:{formatId:validationFormat,sequence:4,revision:2,state:'submitted',orderable:false},replayed:false});
+  assert.deepEqual(await reviewPort(controller).execute('TEST_ONLY',raw),{...result,replayed:true});
+  assert.equal(await reviewCount(),1);
+  assert.deepEqual(await reviewPort(approvingActor).execute('TEST_ONLY',approveRaw(4,'REVIEW_APPROVE_02')),{ok:false,reason:'unverified'});
+ });
+ await reviewTest('correction supersedes positive review; stale approval refused',async()=>{
+  const result=await reviewPort(controller).execute('TEST_ONLY',reviewRaw(4,'REVIEW_CONTROL_03','correction','TEST correction'));
+  assert.equal(result.ok,true);
+  assert.deepEqual(await reviewPort(approvingActor,verifiedFixture).execute('TEST_ONLY',approveRaw(4,'REVIEW_APPROVE_03')),{ok:false,reason:'conflict'});
+  assert.deepEqual(await reviewPort(approvingActor,verifiedFixture).execute('TEST_ONLY',approveRaw(5,'REVIEW_APPROVE_04')),{ok:false,reason:'unverified'});
+  assert.equal(await reviewCount(),2);
+ });
+ await reviewTest('new positive review and independent proof required; approval nonorderable',async()=>{
+  assert.equal((await reviewPort(controller).execute('TEST_ONLY',reviewRaw(5,'REVIEW_CONTROL_04'))).ok,true);
+  const raw=approveRaw(6,'REVIEW_APPROVE_05');
+  assert.deepEqual(await reviewPort(approvingActor,{async verify(){return {verified:true};}}).execute('TEST_ONLY',raw),{ok:false,reason:'unverified'});
+  assert.deepEqual(await reviewPort(controller,verifiedFixture).execute('TEST_ONLY',raw),{ok:false,reason:'denied'});
+  const result=await reviewPort(approvingActor,verifiedFixture).execute('TEST_ONLY',raw);
+  assert.deepEqual(result,{ok:true,receipt:{formatId:validationFormat,sequence:7,revision:2,state:'approved',orderable:false},replayed:false});
+  assert.deepEqual(await reviewPort(approvingActor,verifiedFixture).execute('TEST_ONLY',raw),{...result,replayed:true});
+  assert.equal(await scalar(admin,'select proof_ref from '+ns+'industrial_events where format_id=$1 and sequence=7',[validationFormat]),'TEST_ONLY_PROOF');
+  assert.equal(await reviewCount(),3);
+ });
+ assert.equal(reviewPassed,4);console.log('REVIEW01_RESULT '+JSON.stringify({passed:reviewPassed,failed:0,notRun:0}));
+
 
 }finally{for(const c of clients)await c.end();if(started||attempted){if(started)await pg.stop();}rmSync(dir,{recursive:true,force:true});assert(!started||attempted);console.log('J03_C_CLEANUP PASS')}

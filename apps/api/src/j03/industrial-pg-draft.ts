@@ -1,7 +1,9 @@
-import {parseDraft,draftFingerprint,parseTechnicalDraftPatch,mergeTechnicalDraftPatch,prepareIndustrialSubmission} from './industrial-management';
-import {parseIndustrialCommand,parseTechnicalDraftCommand,industrialCommandFingerprint,type CommandResult,type IndustrialWriteTransactionPort} from './industrial-write-contract';
+import {parseDraft,draftFingerprint,parseTechnicalDraftPatch,mergeTechnicalDraftPatch,prepareIndustrialSubmission,loadIndustrialSubmission,planIndustrialReview,hasIndependentPositiveReview,matchesIndustrialDecisionBinding,verifiedIndustrialProof,validIndustrialDecisionReason,type IndustrialReviewBinding,type State} from './industrial-management';
+import {parseIndustrialCommand,parseTechnicalDraftCommand,parseIndustrialReviewCommand,industrialCommandFingerprint,type CommandResult,type IndustrialWriteTransactionPort} from './industrial-write-contract';
 
-/** Unwired candidate for the approved private schema. Full edit, scoped technical patch and submission only.
+import type {IndustrialV2} from './industrial-contract-v2';
+
+/** Unwired candidate for the approved private schema. No active review or approval route.
  * No credential issuer, database pool, route or grants are installed here. A future trusted
  * session implementation must verify identity and fence current session validity on this
  * same dedicated transaction connection until commit. A JWT alone is not sufficient. */
@@ -13,18 +15,27 @@ export interface IndustrialDraftPool {connect():Promise<IndustrialDraftConnectio
 export interface IndustrialDraftSession {
  lockVerifiedActor(tx:IndustrialDraftConnection,credential:unknown):Promise<unknown>;
 }
+/** Trusted evidence port, not a runtime provider. Must independently verify exact
+ * private evidence and fence its validity until commit. Missing port denies approval. */
+export interface IndustrialDraftEvidence {
+ verify(tx:IndustrialDraftConnection,document:IndustrialV2,binding:IndustrialReviewBinding):Promise<unknown>;
+}
 const ns='panokit_industrial_private.';
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const bounded=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
 const error=(reason:Extract<CommandResult,{ok:false}>['reason']):CommandResult=>({ok:false,reason});
-const receipt=(formatId:string,sequence:number,revision:number,replayed:boolean,state:'draft'|'submitted'='draft'):CommandResult=>({ok:true,receipt:{formatId,sequence,revision,state,orderable:false},replayed});
+const receipt=(formatId:string,sequence:number,revision:number,replayed:boolean,state:State='draft'):CommandResult=>({ok:true,receipt:{formatId,sequence,revision,state,orderable:false},replayed});
 const requireOne=(rows:Record<string,unknown>[])=>{if(rows.length!==1)throw Error('unexpected row count');};
 
-export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:IndustrialDraftSession):IndustrialWriteTransactionPort{
+export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:IndustrialDraftSession,evidence?:IndustrialDraftEvidence):IndustrialWriteTransactionPort{
  return {async execute(credential,raw){
   let cmd;let draft;
-  try{cmd=parseIndustrialCommand(raw)??parseTechnicalDraftCommand(raw);if(!cmd)return error('invalid');if(cmd.action!=='edit'&&cmd.action!=='edit_technical'&&cmd.action!=='submit')return error('unavailable');if(cmd.action!=='submit')draft=cmd.action==='edit_technical'?parseTechnicalDraftPatch(cmd.draft):parseDraft(cmd.draft);}catch{return error('invalid');}
-  const technical=cmd.action==='edit_technical',submitting=cmd.action==='submit',target=submitting?'submitted':'draft';
+  try{cmd=parseIndustrialCommand(raw)??parseTechnicalDraftCommand(raw)??parseIndustrialReviewCommand(raw);if(!cmd)return error('invalid');if(cmd.action==='withdraw')return error('unavailable');if(cmd.action==='edit'||cmd.action==='edit_technical')draft=cmd.action==='edit_technical'?parseTechnicalDraftPatch(cmd.draft):parseDraft(cmd.draft);}catch{return error('invalid');}
+  const technical=cmd.action==='edit_technical',submitting=cmd.action==='submit',reviewing=cmd.action==='review',approving=cmd.action==='approve',rejecting=cmd.action==='reject';
+  const deciding=reviewing||approving||rejecting;
+  const target:State=submitting||reviewing?'submitted':approving?'approved':rejecting?'rejected':'draft';
+  const role=reviewing?'controller':approving||rejecting?'approver':'contributor';
+  const caps=deciding?[reviewing?'review':approving?'approve':'reject']:submitting?['submit']:technical?['replace_technical']:['replace_technical','replace_commercial','replace_evidence'];
   const fingerprint=industrialCommandFingerprint(raw as string),format=cmd.formatId,expected=cmd.expectedSequence;
   let tx:IndustrialDraftConnection|undefined;let destroy=false;
   try{
@@ -36,7 +47,7 @@ export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:Ind
    // Provisioning/revocation must follow the approved locking protocol before activation.
    const dossiers=await tx.query('select sequence,revision,state from '+ns+'industrial_dossiers where format_id=$1 for update',[format]);
    if(dossiers.rows.length!==1)return await abort('denied');
-   const auth=await tx.query('select actor_id::text as actor from '+ns+"industrial_assignments where format_id=$1 and actor_id=$2 and responsibility='contributor' and revoked_at is null and capabilities @> $3::text[] for share",[format,actor,submitting?['submit']:technical?['replace_technical']:['replace_technical','replace_commercial','replace_evidence']]);
+   const auth=await tx.query('select actor_id::text as actor from '+ns+"industrial_assignments where format_id=$1 and actor_id=$2 and responsibility=$4 and revoked_at is null and capabilities @> $3::text[] for share",[format,actor,caps,role]);
    if(auth.rows.length!==1||auth.rows[0].actor!==actor)return await abort('denied');
    // Authorization is required even for historical replay.
    const prior=await tx.query('select r.fingerprint,e.sequence,e.revision,e.state,e.actor_id::text as actor from '+ns+'industrial_receipts r join '+ns+'industrial_events e on e.format_id=r.format_id and e.sequence=r.event_sequence where r.actor_id=$1 and r.format_id=$2 and r.command_id=$3',[actor,format,cmd.commandId]);
@@ -48,8 +59,51 @@ export function createIndustrialPgDraftPort(pool:IndustrialDraftPool,session:Ind
    }
    const {sequence,revision,state}=dossiers.rows[0];
    if(!bounded(sequence,0,4096)||!bounded(revision,0,1024)||revision>sequence||!(sequence===0?revision===0&&state===null:revision>0&&['draft','submitted','approved','rejected','withdrawn'].includes(String(state))))throw Error('invalid dossier');
-   if(sequence!==expected||state==='submitted'||(technical&&state!==null&&state!=='draft'&&state!=='rejected'))return await abort('conflict');
+   if(sequence!==expected||(deciding?state!=='submitted':state==='submitted')||(technical&&state!==null&&state!=='draft'&&state!=='rejected'))return await abort('conflict');
    if(sequence>=4096)return await abort('unavailable');
+   if(deciding){
+    const prev=await tx.query('select draft,draft_digest,contributors::text[] as contributors from '+ns+'industrial_revisions where format_id=$1 and revision=$2',[format,revision]);
+    requireOne(prev.rows);
+    const people=prev.rows[0].contributors;
+    if(!Array.isArray(people)||people.length===0||!people.every(uuid))throw Error('invalid contributor history');
+    const loaded=loadIndustrialSubmission(format,revision,prev.rows[0].draft,prev.rows[0].draft_digest);
+    if(!loaded)throw Error('invalid submitted document');
+    const b=loaded.binding;
+    const first=await tx.query('select actor_id::text as actor,legacy_digest,digest from '+ns+"industrial_events where format_id=$1 and revision=$2 and state='submitted' order by sequence asc limit 1",[format,revision]);
+    const current=await tx.query('select legacy_digest,digest,state,revision from '+ns+'industrial_events where format_id=$1 and sequence=$2',[format,sequence]);
+    requireOne(first.rows);requireOne(current.rows);
+    const submitted=first.rows[0],latest=current.rows[0];
+    if(!uuid(submitted.actor)||submitted.legacy_digest!==b.legacyDigest||submitted.digest!==b.digest||latest.state!=='submitted'||latest.revision!==revision||latest.legacy_digest!==b.legacyDigest||latest.digest!==b.digest)throw Error('invalid submitted history');
+    const ctx={binding:b,contributors:people,submitter:submitted.actor};
+    if(people.includes(actor)||submitted.actor===actor)return await abort('denied');
+    let proofRef:string|null=null,reason:string|null=null;
+    const review=cmd.action==='review'?planIndustrialReview(ctx,actor,cmd.binding,cmd.decision,cmd.reason):null;
+    if(cmd.action==='review'){
+     if(!review)return await abort('invalid');
+    }else if(cmd.action==='approve'||cmd.action==='reject'){
+     if(!matchesIndustrialDecisionBinding(b,cmd.binding))return await abort('conflict');
+     if(cmd.action==='approve'){
+      // Latest review only, tied to the last submitted event. A correction supersedes positive review.
+      const rows=await tx.query('select format_id as "formatId",revision,legacy_digest as "legacyDigest",digest,controller::text as controller,decision,reason from '+ns+'industrial_reviews where format_id=$1 and revision=$2 and event_sequence=$3',[format,revision,sequence]);
+      if(rows.rows.length!==1||!hasIndependentPositiveReview(ctx,actor,rows.rows[0]))return await abort('unverified');
+      const reviewer=rows.rows[0].controller;
+      const active=await tx.query('select actor_id::text as actor from '+ns+"industrial_assignments where format_id=$1 and actor_id=$2 and responsibility='controller' and revoked_at is null and capabilities @> ARRAY['review']::text[] for share",[format,reviewer]);
+      if(active.rows.length!==1||active.rows[0].actor!==reviewer)return await abort('unverified');
+      if(!evidence)return await abort('unverified');
+      proofRef=verifiedIndustrialProof(b,await evidence.verify(tx,loaded.document,b));
+      if(!proofRef)return await abort('unverified');
+     }else{
+      if(!validIndustrialDecisionReason(cmd.reason))return await abort('invalid');
+      reason=cmd.reason;
+     }
+    }else throw Error('unexpected action');
+    const next=sequence+1;
+    requireOne((await tx.query('insert into '+ns+'industrial_events(format_id,sequence,revision,state,actor_id,legacy_digest,digest,proof_ref,reason) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning sequence',[format,next,revision,target,actor,b.legacyDigest,b.digest,proofRef,reason])).rows);
+    if(review)requireOne((await tx.query('insert into '+ns+'industrial_reviews(format_id,revision,controller,event_sequence,legacy_digest,digest,decision,reason) values($1,$2,$3,$4,$5,$6,$7,$8) returning review_id',[format,revision,actor,next,b.legacyDigest,b.digest,review.decision,review.reason])).rows);
+    requireOne((await tx.query('update '+ns+'industrial_dossiers set sequence=$2,state=$3 where format_id=$1 and sequence=$4 returning sequence',[format,next,target,expected])).rows);
+    requireOne((await tx.query('insert into '+ns+'industrial_receipts(actor_id,format_id,command_id,fingerprint,event_sequence) values($1,$2,$3,$4,$5) returning event_sequence',[actor,format,cmd.commandId,fingerprint,next])).rows);
+    await tx.query('COMMIT');return receipt(format,next,revision,false,target);
+   }
    if(submitting){
     if(state!=='draft'||revision<1)return await abort('conflict');
     const prev=await tx.query('select draft,draft_digest from '+ns+'industrial_revisions where format_id=$1 and revision=$2',[format,revision]);

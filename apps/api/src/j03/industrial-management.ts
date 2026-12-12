@@ -74,13 +74,23 @@ function complete(formatId:string,r:Pick<Revision,'draft'|'revision'>):Industria
 function digests(d:IndustrialV2){return Object.freeze({formatId:d.legacy.formatId,revision:d.legacy.revision,legacyDigest:industrialDigest(d.legacy),digest:industrialV2Digest(d)});}
 /** Candidate submission: the exact stored draft must still match its digest.
  * This is domain validation, not session verification or approval. */
-export function prepareIndustrialSubmission(formatId:string,revision:number,raw:unknown,storedDigest:unknown) {
+export function loadIndustrialSubmission(formatId:string,revision:number,raw:unknown,storedDigest:unknown) {
  if(!id(formatId)||!uint(revision)||revision<1||revision>1024)throw Error('invalid stored identity');
  const draft=parseDraft(raw);
  if(draftFingerprint(draft)!==storedDigest)throw Error('invalid draft history');
  const doc=complete(formatId,{revision,draft});
- return doc?digests(doc):null;
+ return doc?{document:doc,binding:digests(doc)}:null;
 }
+export function prepareIndustrialSubmission(formatId:string,revision:number,raw:unknown,storedDigest:unknown) {
+ return loadIndustrialSubmission(formatId,revision,raw,storedDigest)?.binding??null;
+}
+export function matchesIndustrialDecisionBinding(b:IndustrialReviewBinding,input:unknown):boolean {
+ return exact(input,['revision','legacyDigest','digest'])&&input.revision===b.revision&&input.legacyDigest===b.legacyDigest&&input.digest===b.digest;
+}
+export function verifiedIndustrialProof(b:IndustrialReviewBinding,proof:unknown):string|null {
+ return exact(proof,['formatId','revision','legacyDigest','digest','proofRef','verified'])&&proof.verified===true&&proof.formatId===b.formatId&&proof.revision===b.revision&&proof.legacyDigest===b.legacyDigest&&proof.digest===b.digest&&actor(proof.proofRef)?proof.proofRef:null;
+}
+export function validIndustrialDecisionReason(reason:unknown):reason is string {return str(reason);}
 export type IndustrialReviewBinding=Readonly<{formatId:string;revision:number;legacyDigest:string;digest:string}>;
 export type IndustrialReviewContext=Readonly<{binding:IndustrialReviewBinding;contributors:readonly string[];submitter:string}>;
 /** Pure domain check for a review of the exact submitted revision. No capability

@@ -40,3 +40,14 @@ export function parseTechnicalDraftCommand(raw:unknown):TechnicalDraftCommand|nu
  const base=parseIndustrialCommand(JSON.stringify({...v,action:'edit'}));
  return base?Object.freeze({...base,action:'edit_technical',draft:base.draft}):null;
 }
+
+/** Separate review envelope, no change to the historical command model. */
+export type IndustrialReviewCommand=Readonly<{commandId:string;formatId:string;expectedSequence:number;action:'review';binding:unknown;decision:'positive'|'correction';reason?:unknown}>;
+export function parseIndustrialReviewCommand(raw:unknown):IndustrialReviewCommand|null {
+ if(typeof raw!=='string'||raw.length>300000||Buffer.byteLength(raw,'utf8')>300000)return null;
+ const v:unknown=JSON.parse(raw);
+ if(JSON.stringify(v)!==raw||!plain(v)||v.action!=='review'||(v.decision!=='positive'&&v.decision!=='correction'))return null;
+ if(!exact(v,v.decision==='positive'?[...fields,'binding','decision']:[...fields,'binding','decision','reason']))return null;
+ const base=parseIndustrialCommand(JSON.stringify({commandId:v.commandId,formatId:v.formatId,expectedSequence:v.expectedSequence,action:'approve',binding:v.binding}));
+ return base?Object.freeze(v) as IndustrialReviewCommand:null;
+}
