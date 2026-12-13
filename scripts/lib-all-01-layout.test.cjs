@@ -198,3 +198,20 @@ test('FONT-03: Latin ARC personalization only, masters/Arabic/EXP-02 unchanged',
  }
  assert.ok(walk(liberalFace('LIB-EXP-02',{...blank,fr:'EXEMPLE ALPHA'},'fr').nodes).every(n=>!n.props['data-studio-font']));
 });
+
+test('FONT-03 R16: ARC-02 Latin title baselines reserve extra Heebo leading without changing Arabic or master',()=>{
+ const titles=f=>walk(f.nodes).filter(n=>n.props['data-studio-secondary']==='title');
+ for(const logo of [null,sampleLogo]){
+  for(const identity of [{fr:'AMINE TEST',ar:''},{fr:'EXEMPLE ALPHA TEST',ar:'اسم تجريبي للاختبار'}]){
+   const fr=titles(liberalFace('LIB-ARC-02',{...blank,...identity,logo},'fr'));
+   assert.deepEqual(fr.map(n=>Number(n.props.y)),[133,242]);
+   assert.deepEqual(fr.map(n=>n.text),['atelier','architecture']);
+   assert.ok(fr.every(n=>n.props['data-studio-font']==='PANOKIT Heebo'&&Number(n.props.fontWeight)===400));
+  }
+  const ar=titles(liberalFace('LIB-ARC-02',{...blank,fr:'AMINE TEST',ar:'اسم تجريبي',logo},'ar'));
+  assert.deepEqual(ar.map(n=>Number(n.props.y)),[145,230]);
+  assert.ok(ar.every(n=>n.props.direction==='rtl'&&!n.props['data-studio-font']));
+ }
+ const master=liberalFace('LIB-ARC-02',blank,'fr');
+ assert.deepEqual(master.nodes.filter(n=>n.tag==='text').slice(1).map(n=>Number(n.props.y)),[145,230]);
+});

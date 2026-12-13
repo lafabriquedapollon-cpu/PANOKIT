@@ -262,6 +262,13 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
    if(!name&&n.props['data-studio-secondary']!=='title')continue;
    const family=model==='LIB-ARC-01'?'PANOKIT Raleway':'PANOKIT Heebo';
    n.props={...n.props,fontFamily:`'${family}', Arial, sans-serif`,fontWeight:model==='LIB-ARC-01'?300:name?700:400,'data-studio-font':family};
+   // R16: real R15 Chromium boxes overlapped by up to 6 SVG units.
+   // Open the Latin Heebo title baselines by 24 units, preserving their center and font sizes.
+   if(model==='LIB-ARC-02'&&!name){
+    const y=Number(n.props.y);
+    if(y===145)n.props.y=133;
+    else if(y===230)n.props.y=242;
+   }
   }
  }
  // Never overlay a name with a logo on a reference without an emblem. Reserve a separate zone.
