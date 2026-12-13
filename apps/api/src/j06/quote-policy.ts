@@ -15,7 +15,7 @@ type Selection = Readonly<{mode:'pickup';depotId:string} | {mode:'delivery';dest
 type Request = Readonly<{modelId:typeof PILOT_MODEL;formatId:string;industrialRevision:number;policyRevision:number;taxRevision:number;options:readonly string[];fulfillment:Selection}>;
 type Rate = Readonly<{categoryId:string;netMinor:number}>;
 type OptionRate = Rate & Readonly<{id:string}>;
-export type QuotePolicy = Readonly<{scope:'qualification';modelId:typeof PILOT_MODEL;formatId:string;industrialRevision:number;industrialDigest:string;revision:number;currency:'MAD';base:Rate;options:readonly OptionRate[];fulfillment:FulfillmentConfig;fulfillmentCategories:Readonly<{pickup:string;delivery:string}>;tax:TaxConfiguration}>;
+export type QuotePolicy = Readonly<{scope:'qualification';modelId:typeof PILOT_MODEL;formatId:string;industrialRevision:number;industrialDigest:string;industrialV2Digest?:string;revision:number;currency:'MAD';base:Rate;options:readonly OptionRate[];fulfillment:FulfillmentConfig;fulfillmentCategories:Readonly<{pickup:string;delivery:string}>;tax:TaxConfiguration}>;
 export type UnifiedQuotePort = {readSnapshot(selection:Readonly<{modelId:typeof PILOT_MODEL;formatId:string;fulfillment:Selection}>):Promise<unknown>};
 type Available = Extract<FulfillmentResult,{status:'available'}>;
 type Quote = Readonly<{scope:'qualification';orderable:false;currency:'MAD';modelId:typeof PILOT_MODEL;formatId:string;industrialRevision:number;industrialDigest:string;policyRevision:number;policyDigest:string;options:readonly string[];fulfillment:Available;destinationRef:string|null;destinationPrecision:'city'|'address'|null;routingDigest:string|null;tax:TaxSnapshot;fingerprint:string}>;
@@ -53,6 +53,8 @@ function canonical(v:unknown,depth=0,budget={nodes:0}):unknown {
   if(Object.keys(result).length!==keys.length)throw Error('hidden property');
   return result;
 }
+/** Detached plain-data copy shared by the transaction authority and quote engine. */
+export function copyCanonicalQuoteData(value:unknown):unknown {return canonical(value);}
 export function quotePolicyDigest(value:unknown):string {
   return createHash('sha256').update(JSON.stringify(canonical(value)),'utf8').digest('hex');
 }
@@ -67,7 +69,9 @@ function parseRequest(raw:unknown):Request|null {
   return Object.freeze({modelId:PILOT_MODEL,formatId:v.formatId,industrialRevision:v.industrialRevision,policyRevision:v.policyRevision,taxRevision:v.taxRevision,options:Object.freeze([...v.options].sort()),fulfillment});
 }
 function parsePolicy(v:unknown,r:Request,indDigest:string):QuotePolicy|null {
-  if(!exact(v,['scope','modelId','formatId','industrialRevision','industrialDigest','revision','currency','base','options','fulfillment','fulfillmentCategories','tax'])||v.scope!=='qualification'||v.modelId!==r.modelId||v.formatId!==r.formatId||v.industrialRevision!==r.industrialRevision||v.industrialDigest!==indDigest||!pos(v.revision)||v.currency!=='MAD')return null;
+  const keys=['scope','modelId','formatId','industrialRevision','industrialDigest','revision','currency','base','options','fulfillment','fulfillmentCategories','tax'];
+  if(obj(v)&&Object.hasOwn(v,'industrialV2Digest')){keys.push('industrialV2Digest');if(!hash(v.industrialV2Digest))return null;}
+  if(!exact(v,keys)||v.scope!=='qualification'||v.modelId!==r.modelId||v.formatId!==r.formatId||v.industrialRevision!==r.industrialRevision||v.industrialDigest!==indDigest||!pos(v.revision)||v.currency!=='MAD')return null;
   if(!exact(v.base,['categoryId','netMinor'])||!id(v.base.categoryId)||!pos(v.base.netMinor)||!Array.isArray(v.options)||v.options.length>128)return null;
   const seen=new Set<string>();
   for(const o of v.options){if(!exact(o,['id','categoryId','netMinor'])||!id(o.id)||!id(o.categoryId)||!money(o.netMinor)||seen.has(o.id))return null;seen.add(o.id);}
