@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { deepStrictEqual as eq, strictEqual as equal, ok } from 'node:assert';
 import { PILOT_MODEL, REQUIRED_EVIDENCE, industrialDigest, type IndustrialRevision } from './j03/industrial-admission';
 import { calculateUnifiedQuote, quotePolicyDigest, type QuotePolicy } from './j06/quote-policy';
-import { persistQualificationQuote as persist, revalidateStoredQualificationQuote as revalidate, type QualificationQuoteTransaction, type StoredQualificationQuote } from './j06/quote-persistence';
+import { persistQualificationQuote as persist, revalidateStoredQualificationQuote as revalidate, type StoredQualificationQuote } from './j06/quote-persistence';
 
 import { createHash } from 'node:crypto';
 import { createQualificationPgRepository, type QualificationPgAuthority, type QualificationPgConnection } from './j06/quote-pg-qualification';
