@@ -18,12 +18,13 @@ jobs:
           set -euo pipefail
           base=6f528d593d37623cff80f6ba329d51d70cf834e6
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "3a8045f0d8c2f03a128658e35f407525b802ca0d"
-          test "$(git rev-parse HEAD^^)" = "c0491d20ff0c8a02dcdd30f9638bee9bbfd75560"
-          test "$(git rev-parse HEAD^^^)" = "$base"
+          test "$(git rev-parse HEAD^)" = "2b3eacadc39936943b0d8a961f63bac1b1714763"
+          test "$(git rev-parse HEAD^^)" = "3a8045f0d8c2f03a128658e35f407525b802ca0d"
+          test "$(git rev-parse HEAD^^^)" = "c0491d20ff0c8a02dcdd30f9638bee9bbfd75560"
+          test "$(git rev-parse HEAD^^^^)" = "$base"
           test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf04-bou01-fue.yml apps/web/src/app/studio/studio-bakery-models.ts apps/web/src/app/studio/studio-bakery.tsx | LC_ALL=C sort)"
-          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-bakery-models.ts)" = ebb0edf38bec72cf978540fdf019969dbf22e726
-          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-bakery.tsx)" = 2384003329bc24f1a443e5e043e28114af53e556
+          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-bakery-models.ts)" = 4815f0668a536aa211fa526ac9324ec656b83e7d
+          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-bakery.tsx)" = 8deb67a1b588cd9035b64b827bc0f10d7f1dfa5d
           test "$(git rev-parse HEAD:scripts/sf04-bou01-fue.mjs)" = 23140aaf3bc10f95a65d3712cb60e543643d0f62
           test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf04-bou01-fue.yml scripts/sf04-bou01-fue.mjs apps/web/public/visuals/studio/bou-common-scene.webp apps/web/src/app/studio/studio-bakery-models.ts apps/web/src/app/studio/studio-bakery.css apps/web/src/app/studio/studio-bakery.tsx apps/web/src/app/studio/studio-client.tsx | LC_ALL=C sort)"
           test "$(git rev-parse HEAD:apps/web/public/visuals/studio/bou-common-scene.webp)" = 2dd02229590f04fc2ce6fbb01175764b85175aff

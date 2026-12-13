@@ -33,13 +33,18 @@ function BreadMark(){return <g strokeLinecap="round" strokeLinejoin="round" aria
 
 // Construction strokes belong to the facade, never to the live customer face.
 function SketchGuides(){return <g aria-hidden="true" fill="none" strokeLinecap="round">
-  <g stroke="#5B5147" opacity=".35" strokeWidth="1.25">
-    {[0,1,2,3,4].map(i=><path key={i} d={`M${108+i*19} ${60+i*8}L${174+i*3} 1007M${1649-i*17} ${48+i*15}L${1585-i*5} 1007`}/>)}
-    <path d="M109 111L1669 111M104 464L1664 464M128 506L1651 506M114 956L1668 956M116 956L238 1004M1648 956L1530 1004" opacity=".38"/>
-    {Array.from({length:12},(_,i)=><path key={'h'+i} d={`M${105+i*11} 507l-32 53M${1650-i*11} 511l33 48M${111+i*15} 957l77 49M${1650-i*15} 957l-77 49`} opacity=".6"/>)}
+  {/* Architectural construction strokes traced against the common scene. */}
+  <g stroke="#50483D" strokeWidth="2" opacity=".72">
+    <path d="M228 111H1558V473H228ZM241 122H1545V459H241M269 478H1506L1561 548H226ZM226 548V589H1561V548M268 590V963H1505V590M328 592V961M722 591V960M1069 591V960M1449 591V960M894 592V962"/>
+    <path d="M276 850H721M1070 850H1497M342 741H711M1076 781H1439M349 791H711M1076 834H1439M344 862H712M344 878H510V932H344ZM530 878H708V932H530ZM1088 876H1244V932H1088ZM1263 876H1433V932H1263Z" strokeWidth="1.4"/>
+    <path d="M757 610H878V937H757ZM909 610H1030V937H909ZM881 753V807M905 753V807M746 955H1045M99 965H1680M229 590L213 963M1562 591L1576 963" strokeWidth="1.3"/>
   </g>
-  <g stroke="#554B40" strokeWidth="1.6" opacity=".32"><path d="M231 480L1555 480L1590 589L204 589ZM248 591V963H1535V591M716 592V960M1045 592V960M883 592V960M254 865H713M1051 865H1530"/><path d="M218 482L1547 482M246 595L242 965M1537 593L1541 964M719 595V958M1043 595V958" strokeWidth=".9"/></g>
-  <g stroke="#B77E4C" opacity=".22" strokeWidth="1.6"><path d="M112 94L281 49M102 109L333 51M1496 50L1659 114M1479 58L1665 136M104 925L297 1008M1663 928L1452 1007"/></g>
+  <g stroke="#6C5C4C" strokeWidth="1.15" opacity=".43">
+    <path d="M101 103L1677 105M99 475L1680 477M97 590H1682M91 961H1683M228 60V1003M1558 60V1003M267 577L264 998M1505 575L1509 998M81 110L255 68M1504 68L1692 113M91 963L267 1006M1683 962L1506 1006"/>
+    {Array.from({length:19},(_,i)=><path key={i} d={`M${102+i*6} ${600+i*14}l-27 39M${1673-i*6} ${600+i*14}l27 39M${293+i*66} 965l-35 26`} />)}
+    <path d="M230 101L1559 99M226 477L1562 475M226 552L1561 554M269 966L1505 967" strokeWidth=".8"/>
+  </g>
+  <g stroke="#B77E4C" opacity=".34" strokeWidth="3.2"><path d="M102 90L288 48M109 108L321 58M1502 52L1681 104M1491 60L1692 118M107 943L284 1004M1669 945L1492 1004"/></g>
 </g>}
 
 export function BakerySign({data,view,lang,thumb=false}:{data:BakeryIdentity;view:BakeryView;lang:StudioLanguage;thumb?:boolean}){
@@ -55,14 +60,14 @@ export function BakerySign({data,view,lang,thumb=false}:{data:BakeryIdentity;vie
       <path d="M365 42V258" stroke={BAKERY_FACE.brown} strokeWidth="1.8"/>
     </g>}
     {l.names.map(n=><text key={n.lang} data-studio-name={l.kind} x={n.x} y={n.y} fontFamily={n.lang==='fr'?"'Noto Serif', Georgia, serif":"'Noto Naskh Arabic', Arial, serif"} fontWeight="700" fontStyle={n.lang==='fr'?'italic':'normal'} fontSize={n.size} direction={n.lang==='ar'?'rtl':'ltr'} unicodeBidi="plaintext" textAnchor="middle" fill={BAKERY_FACE.brown}>{n.text}</text>)}
-    {l.title&&<text data-studio-secondary="title" x={l.cx} y={l.titleY} fontFamily={lang==='ar'?"'Noto Naskh Arabic', Arial, serif":"'Noto Sans', Arial, sans-serif"} fontSize={l.titleSize} fontWeight="600" letterSpacing={lang==='fr'?1.2:0} textAnchor="middle" direction={lang==='ar'?'rtl':'ltr'} unicodeBidi="plaintext" fill={BAKERY_FACE.brown}>{lang==='fr'?l.title.toLocaleUpperCase('fr-FR'):l.title}</text>}
+    {l.title&&<text data-studio-secondary="title" x={l.cx} y={l.titleY} fontFamily={lang==='ar'?"'Noto Naskh Arabic', Arial, serif":"'Noto Sans', Arial, sans-serif"} fontSize={l.titleSize} fontWeight={lang==='fr'?'500':'600'} letterSpacing={lang==='fr'?.35:0} textAnchor="middle" direction={lang==='ar'?'rtl':'ltr'} unicodeBidi="plaintext" fill={BAKERY_FACE.brown}>{l.title}</text>}
     {l.adapt&&<rect x="9" y="9" width="1182" height="282" stroke="#b84b00" strokeWidth="2" strokeDasharray="10 6" fill="none"/>}
   </g>;
   // Scene coordinates are measured on the neutral illustration, not a real product specification.
   return <svg className="studio-sign studio-bakery-sign" data-bakery-model={BAKERY_MODEL} data-bakery-view={view} viewBox={flat?"0 0 1240 340":"100 45 1574 971"} role="img" aria-label={label}>
     {flat?<g><rect width="1240" height="340" fill="#f8f5ef"/><rect x="22" y="25" width="1200" height="300" fill="#302013" opacity=".26" style={{filter:"blur(5px)"}}/><g transform="translate(20 20)">{face}</g></g>:<g>
-      <image data-bakery-scene="common" href="/visuals/studio/bou-common-scene.webp" x="0" y="0" width="1774" height="1016" preserveAspectRatio="none" style={{filter:night?'brightness(.32) saturate(.75)':catalogue?'grayscale(.82) sepia(.13) brightness(1.20) contrast(.84)':'saturate(1.15) contrast(1.07)'}}/>
-      {catalogue&&<g><rect width="1774" height="1016" fill="#FAF7ED" opacity=".14"/><SketchGuides/></g>}
+      <image data-bakery-scene="common" href="/visuals/studio/bou-common-scene.webp" x="0" y="0" width="1774" height="1016" preserveAspectRatio="none" style={{filter:night?'brightness(.32) saturate(.75)':catalogue?'grayscale(.93) sepia(.22) brightness(1.31) contrast(.92)':'saturate(1.15) contrast(1.07)'}}/>
+      {catalogue&&<g><rect width="1774" height="1016" fill="#FAF7ED" opacity=".36"/><SketchGuides/></g>}
       {night&&<g><rect x="0" y="0" width="1774" height="1016" fill="#172038" opacity=".12"/><image data-bakery-scene-detail="true" href="/visuals/studio/bou-common-scene.webp" x="0" y="0" width="1774" height="1016" preserveAspectRatio="none" style={{filter:"brightness(1.08) saturate(1.35)",clipPath:"inset(58.27% 14.83% 8.07% 14.83%)"}}/>{[170,1622].map(x=><g key={x} aria-hidden="true"><ellipse cx={x} cy="595" rx="55" ry="92" fill="#FFB15A" opacity=".40" style={{filter:"blur(25px)"}}/><ellipse cx={x} cy="603" rx="15" ry="30" fill="#FFE3AC" opacity=".7" style={{filter:"blur(8px)"}}/><rect x={x-10} y="572" width="20" height="54" rx="3" fill="#FFF0C6" opacity=".93"/></g>)}<rect x="245" y="125" width="1299" height="331" fill="#ffcb78" opacity=".88" style={{filter:'blur(18px)'}}/><path d="M262 459H1533" stroke="#FFC36C" strokeWidth="26" opacity=".57" style={{filter:"blur(16px)"}}/></g>}
       <g transform="translate(247 129) scale(1.0775)">{face}</g>
       {night&&<rect x="248" y="130" width="1291" height="321" stroke="#FFCD7E" strokeWidth="7" fill="none" opacity=".95"/>}

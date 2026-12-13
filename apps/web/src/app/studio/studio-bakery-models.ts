@@ -34,9 +34,9 @@ export function bakeryLayout(data:BakeryIdentity,lang:StudioLanguage){
   const shownFr=adapt?(lang==='fr'?'Nom à adapter':''):empty&&lang==='fr'?'Le Fournil':fr;
   const shownAr=adapt?(lang==='ar'?'اسم يحتاج إلى تعديل':''):empty&&lang==='ar'?'اسمكم':ar;
   const two=!!shownFr&&!!shownAr, textWidth=two?(width-28)/2:width;
-  const names=[...(shownFr?[{text:shownFr,lang:'fr' as const,x:two?x0+textWidth/2:cx,size:fit(shownFr,two?94:latinCap,textWidth),y:hasMention?158:182}]:[]),...(shownAr?[{text:shownAr,lang:'ar' as const,x:two?x1-textWidth/2:cx,size:fit(shownAr,hasMention?94:115,textWidth),y:hasMention?135:166}]:[])];
+  const names=[...(shownFr?[{text:shownFr,lang:'fr' as const,x:two?x0+textWidth/2:cx,size:fit(shownFr,two?94:latinCap,textWidth),y:hasMention?157:182}]:[]),...(shownAr?[{text:shownAr,lang:'ar' as const,x:two?x1-textWidth/2:cx,size:fit(shownAr,hasMention?94:115,textWidth),y:hasMention?135:166}]:[])];
   const mention=BAKERY_MENTIONS.find(m=>m.id===data.mention);
   const title=hasMention&&mention?mention[lang]:'';
-  return {mark,cx,width,names,title,titleSize:lang==='ar'?50:data.mention==='bakery'?56:52,titleY:lang==='ar'?248:264,kind:adapt?'adapt':empty?'placeholder':'line',adapt} as const;
+  return {mark,cx,width,names,title,titleSize:lang==='ar'?50:58,titleY:lang==='ar'?248:257,kind:adapt?'adapt':empty?'placeholder':'line',adapt} as const;
 }
 export function bakeryNeedsAdaptation(data:BakeryIdentity,lang:StudioLanguage){return bakeryLayout(data,lang).adapt;}
