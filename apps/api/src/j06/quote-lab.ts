@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { selectQuoteOptions } from "./quote-pricing";
 import { PILOT_MODEL, industrialDigest, parseIndustrialRevision, readApprovedPilotFormat } from "../j03/industrial-admission";
 
 /** J06-A: isolated LAB domain, no route, DB credentials, real tariff or order admission. */
@@ -93,8 +94,8 @@ export async function calculateLabQuote(input:unknown,port:QuoteLabPort):Promise
     const indDigest=industrialDigest(industrial),t=tariff(snap.tariff);
     if(!t||t.formatId!==r.formatId||t.industrialRevision!==industrial.revision||t.industrialDigest!==indDigest||!approvedTariff(t,snap.tariffApproval))return unavailable("tariff_unavailable");
     if(r.expectedTariffRevision!==null&&r.expectedTariffRevision!==t.revision)return unavailable("stale_selection");
-    const options:Rate[]=[];
-    for(const o of r.options){const rate=t.options.find(x=>x.id===o);if(!rate)return unavailable("option_unavailable");options.push(rate);}
+    const options=selectQuoteOptions(r.options,t.options);
+    if(!options)return unavailable("option_unavailable");
     let delivery=0,resolvedDelivery:Resolution|null=null;
     if(r.fulfillment.mode==="pickup"){
       if(!t.pickupDepots.includes(r.fulfillment.depotId)||snap.resolvedDelivery!==null)return unavailable("pickup_unavailable");
