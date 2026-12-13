@@ -1,0 +1,74 @@
+name: PANOKIT DEV PostgreSQL preflight (read only)
+on:
+  push:
+    branches: [feature/lot2-dev-auth-gha-20261212]
+    paths: ['.github/workflows/dev-auth-gha-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: panokit-dev-preflight
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/lot2-dev-auth-gha-20261212'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: panokit-dev-preflight
+    steps:
+      - name: Verify approved runner and client (no checkout)
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || { echo 'BLOCKED: psql missing'; exit 1; }
+          psql --version
+          printf 'HEAD=%s\n' "$GITHUB_SHA"
+      - name: Real DEV PostgreSQL connection and catalog-only preflight
+        shell: bash
+        env:
+          PGHOST: ${{ vars.DEV_DB_HOST }}
+          PGUSER: ${{ vars.DEV_DB_USER }}
+          PGPASSWORD: ${{ secrets.DEV_DB_PASSWORD }}
+          DEV_DB_CA_PEM: ${{ secrets.DEV_DB_CA_PEM }}
+          DEV_PROJECT_REF: ${{ secrets.DEV_PROJECT_REF }}
+          PGPORT: '5432'
+          PGDATABASE: postgres
+          PGSSLMODE: verify-full
+          PGCONNECT_TIMEOUT: '10'
+          PGOPTIONS: '-c default_transaction_read_only=on -c statement_timeout=10000 -c lock_timeout=2000'
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$PGPASSWORD" && test -n "$DEV_DB_CA_PEM" && test -n "$DEV_PROJECT_REF" || { echo 'BLOCKED: missing configuration'; exit 1; }
+          [[ "$DEV_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || { echo 'BLOCKED: invalid project reference'; exit 1; }
+          [[ "$PGHOST" =~ ^[a-z0-9-]+\.pooler\.supabase\.com$ ]] || { echo 'BLOCKED: invalid pooler host'; exit 1; }
+          [[ "$PGUSER" =~ ^[a-z_][a-z0-9_]*\.[a-z0-9]{20}$ && "${PGUSER##*.}" == "$DEV_PROJECT_REF" ]] || { echo 'BLOCKED: user/project mismatch'; exit 1; }
+          tmp=$(mktemp -d "$RUNNER_TEMP/panokit-preflight.XXXXXX")
+          trap 'rm -rf -- "$tmp"' EXIT
+          export PGSSLROOTCERT="$tmp/ca.pem"
+          printf '%s\n' "$DEV_DB_CA_PEM" > "$PGSSLROOTCERT"
+          unset DEV_DB_CA_PEM
+          # Fixed SQL, no user data or Auth tokens queried. Error detail never published.
+          if ! psql -X -w -qAt -F '|' -v ON_ERROR_STOP=1 >"$tmp/result" 2>"$tmp/error" <<'SQL'
+          BEGIN READ ONLY;
+          SELECT current_setting('server_version_num')::integer,
+            (current_setting('transaction_read_only')='on')::integer,
+            (SELECT count(*) FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='auth' AND a.attnum>0 AND NOT a.attisdropped AND (c.relname,a.attname) IN (('users','id'),('users','banned_until'),('users','deleted_at'),('users','is_anonymous'),('users','email_confirmed_at'),('users','phone_confirmed_at'),('sessions','id'),('sessions','user_id'),('sessions','aal'),('sessions','not_after'),('sessions','refresh_token_counter'),('sessions','refresh_token_hmac_key'),('sessions','oauth_client_id'),('refresh_tokens','session_id'),('refresh_tokens','revoked'))),
+            (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='panokit_industrial_private' AND c.relkind='r' AND c.relname IN ('industrial_dossiers','industrial_assignments','industrial_revisions','industrial_events','industrial_reviews','industrial_receipts')),
+            (SELECT count(*) FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='auth' AND NOT t.tgisinternal AND t.tgname IN ('panokit_guard_user','panokit_guard_session','panokit_guard_refresh','panokit_guard_user_truncate','panokit_guard_session_truncate','panokit_guard_refresh_truncate')),
+            (SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname='panokit_industrial_runtime_dev'),
+            (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='storage' AND c.relname='buckets' AND c.relkind IN ('r','p')),
+            (SELECT (NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND NOT rolbypassrls AND rolcanlogin AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member=r.oid))::integer FROM pg_catalog.pg_roles r WHERE rolname=current_user),
+            (current_user='panokit_preflight')::integer;
+          ROLLBACK;
+          SQL
+          then
+            echo 'BLOCKED: connection, TLS, or catalog query failed (details suppressed)'
+            exit 1
+          fi
+          unset PGPASSWORD
+          result=$(cat "$tmp/result")
+          [[ "$result" =~ ^[0-9]+\|1\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|1\|1$ ]] || { echo 'BLOCKED: unexpected response'; exit 1; }
+          IFS='|' read -r version readonly cols tables triggers roles storage_catalog minimal_role expected_role <<< "$result"
+          printf 'DEV_PREFLIGHT PostgreSQL=%s readonly=%s auth_columns=%s/15 industrial_tables=%s/6 guard_triggers=%s/6 capability_role=%s storage_catalog=%s minimal_role=%s expected_role=%s\n' "$version" "$readonly" "$cols" "$tables" "$triggers" "$roles" "$storage_catalog" "$minimal_role" "$expected_role"
+          test "$cols" -eq 15 || { echo 'HOLD: Auth column compatibility not established'; exit 1; }
+          echo 'PASS: real connection and catalog preflight only; no migration or runtime qualification; private bucket status not checked'
