@@ -81,4 +81,6 @@ export async function runMet13PgChecks({admin,login,close}) {
   await testV2('policy missing V2 binding fails before write',async()=>{await setV2(approvedV2(document,false));assert.deepEqual(await saveV2(),no('calculation_unavailable'));assert.equal(await rowCount(),5);});
   await testV2('revoked guest session cannot reuse approved quote',async()=>{await setV2(approvedV2(document));await admin.query(`update ${ns}.met13_fixture_sessions set active=false where session_hash=$1`,[ownerV2]);assert.deepEqual(await checkV2(quoteV2.fingerprint),no('storage_unavailable'));assert.equal(await rowCount(),5);});
   assert.equal(passedV2,4);console.log('J06_MET14_PG_RESULT '+JSON.stringify({passed:passedV2,total:4,failed:0}));
+  const {runMet15PgChecks}=await import('./quote-guest-sessions-pg-checks.mjs');
+  await runMet15PgChecks({admin,login,close,connect,db,role,ns,from,repo,persist,revalidate,request,approved:approvedV2(document)});
 }
