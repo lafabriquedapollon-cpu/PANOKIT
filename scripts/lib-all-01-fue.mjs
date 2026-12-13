@@ -109,6 +109,29 @@ try {
       const name=key+'-'+model+'-'+mode+'.png';
       await preview.screenshot({path:join(out,name),animations:'disabled'});report.captures.push(name);
      }
+     // R17: exercise the actual interactive Studio with short Latin identities in every view.
+     if(model==='LIB-ARC-01'||model==='LIB-ARC-02'){
+      await page.locator('#studio-dental-ar').fill('');
+      for(const value of ['A','AM','NKA','WWWW','Été','gypq']){
+       await page.locator('#studio-dental-fr').fill(value);
+       for(const [index,mode] of ['plat','jour','nuit'].entries()){
+        await page.locator('.studio-views button').nth(index).click();
+        await page.evaluate(()=>document.fonts.ready);
+        const g=await premiumGeometry(preview),names=g.filter(n=>n.name==='line'),titles=g.filter(n=>n.field==='title');
+        const n=names[0],id=k+'/FONT-05/'+value+'/'+mode;
+        check(id+'/full-identity',names.length===1&&n?.text===value,g);
+        check(id+'/dominance',!!n&&titles.length>0&&titles.every(t=>n.h>t.h),g);
+        check(id+'/bounds',g.every(b=>b.x>=-1&&b.y>=-1&&b.x+b.w<=1201&&b.y+b.h<=361),g);
+        check(id+'/safe-column',!!n&&n.x>=42&&titles.length>0&&titles.every(t=>t.x-(n.x+n.w)>=20),g);
+        check(id+'/nonoverlap',g.every((a,i)=>g.slice(i+1).every(b=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<=2||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<=2)),g);
+        check(id+'/gate',await page.locator('.studio-gate button').isDisabled()&&await preview.locator('rect[stroke-dasharray="8 6"]').count()===0);
+        check(id+'/reflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        const capture=key+'-'+model+'-R17-'+value+'-'+mode+'.png';
+        await preview.screenshot({path:join(out,capture),animations:'disabled'});report.captures.push(capture);
+       }
+      }
+      await page.locator('#studio-dental-fr').fill(fr);await page.locator('#studio-dental-ar').fill(ar);
+     }
      const optional=page.locator('details.studio-liberal-fields');
      if(await optional.count()){
       if(await optional.getAttribute('open')===null)await optional.locator('summary').click();

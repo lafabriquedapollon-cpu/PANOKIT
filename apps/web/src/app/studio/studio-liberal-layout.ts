@@ -262,6 +262,11 @@ export function liberalFace(model:LiberalModel,data:LiberalIdentity,lang:'fr'|'a
    if(!name&&n.props['data-studio-secondary']!=='title')continue;
    const family=model==='LIB-ARC-01'?'PANOKIT Raleway':'PANOKIT Heebo';
    n.props={...n.props,fontFamily:`'${family}', Arial, sans-serif`,fontWeight:model==='LIB-ARC-01'?300:name?700:400,'data-studio-font':family};
+   // FONT-05 R17: only a user-entered short Latin identity, no Arabic or imported logo.
+   // Preserve the safe R14 column and the R16 titles, with a bounded width and height.
+   if(name&&!data.logo&&!ar&&n.text===fr&&/^[\p{Script=Latin}]{1,4}$/u.test(fr)&&Array.from(fr).every(c=>/\p{L}/u.test(c))){
+    n.props={...n.props,y:232,fontSize:fitted(fr,165,400,0,true),letterSpacing:0};
+   }
    // R16: real R15 Chromium boxes overlapped by up to 6 SVG units.
    // Open the Latin Heebo title baselines by 24 units, preserving their center and font sizes.
    if(model==='LIB-ARC-02'&&!name){

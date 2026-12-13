@@ -215,3 +215,22 @@ test('FONT-03 R16: ARC-02 Latin title baselines reserve extra Heebo leading with
  const master=liberalFace('LIB-ARC-02',blank,'fr');
  assert.deepEqual(master.nodes.filter(n=>n.tag==='text').slice(1).map(n=>Number(n.props.y)),[145,230]);
 });
+
+test('FONT-05 R17: only short monolingual Latin ARC identities expand, without replacing text or altering titles',()=>{
+ const name=f=>walk(f.nodes).find(n=>n.props['data-studio-name']==='line'&&n.props.xmlLang==='fr');
+ const titles=f=>walk(f.nodes).filter(n=>n.props['data-studio-secondary']==='title');
+ for(const [model,x,cap] of [['LIB-ARC-01',285,62],['LIB-ARC-02',295,56]])for(const lang of ['fr','ar']){
+  const baseline=liberalFace(model,{...blank,fr:'AMINE'},lang);
+  for(const fr of ['A','AM','NKA','WWWW','Été','ÆØ','gypq']){
+   const face=liberalFace(model,{...blank,fr},lang),n=name(face);
+   assert.equal(n.text,fr);assert.equal(n.props.x,x);assert.equal(n.props.y,232);
+   assert.ok(Number(n.props.fontSize)>cap&&Number(n.props.fontSize)<=165,fr);
+   assert.deepEqual(titles(face),titles(baseline));assert.equal(face.adapt,false);
+  }
+  for(const data of [{fr:'AMINE'},{fr:'AM',ar:'اسم'},{fr:'AM',logo:sampleLogo},{fr:'A2'},{fr:'A B'},{fr:'АБ'}]){
+   const n=name(liberalFace(model,{...blank,...data},lang));
+   assert.equal(n.text,data.fr);assert.ok(Number(n.props.fontSize)<=cap);
+  }
+  assert.ok(walk(liberalFace(model,{...blank,ar:'اسم'},lang).nodes).filter(n=>n.props['data-studio-name']==='line').every(n=>Number(n.props.fontSize)<=cap));
+ }
+});
