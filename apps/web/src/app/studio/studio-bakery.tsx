@@ -2,23 +2,44 @@ import type { StudioLanguage } from './studio-renderer';
 import { BAKERY_FACE, BAKERY_MODEL, bakeryLayout, type BakeryIdentity, type BakeryView } from './studio-bakery-models';
 
 // Original, editable engraving inspired by the approved concept. Not a third-party logo.
-function BreadMark(){return <g fill="none" stroke="#714226" strokeLinecap="round" strokeLinejoin="round">
-  <g transform="rotate(-13 124 138)">
-    <path d="M21 145 C13 119 37 89 73 78 C118 63 170 68 202 88 C237 109 239 142 206 165 C174 190 103 200 54 183 C34 176 24 160 21 145Z" fill="#D49A53" strokeWidth="3.2"/>
-    <path d="M23 144 C51 173 113 184 176 169 Q216 159 229 131 C229 152 206 176 177 185 C128 201 75 196 43 177 Q27 164 23 144Z" fill="#95552C" strokeWidth="1.4"/>
-    <path d="M31 131 C49 101 76 93 112 87 C149 82 178 88 202 104" stroke="#E9C18B" strokeWidth="10" opacity=".7"/>
-    <path d="M58 121 C70 105 75 90 94 79 C87 99 101 113 112 119 Q81 114 58 121Z M111 117 C125 100 133 86 152 81 C144 101 154 111 168 124 Q136 114 111 117Z M160 126 C176 111 185 101 199 103 C194 116 199 126 214 137 Q190 125 160 126Z" fill="#F5D4A0" strokeWidth="1.6"/>
-    <path d="M58 121 C70 105 75 90 94 79 M111 117 C125 100 133 86 152 81 M160 126 C176 111 185 101 199 103" stroke="#6A3B20" strokeWidth="1.6"/>
-    {Array.from({length:36},(_,i)=><path key={i} d={`M${29+i*5.2} ${144+Math.sin(i/8)*13}q4 8 6 18m-2 4 4 5`} strokeWidth=".85" opacity=".69"/>)}
-    {Array.from({length:28},(_,i)=><path key={i} d={`M${35+i*6.6} ${152+Math.sin(i*.65)*8}l8 8`} strokeWidth=".7" opacity=".62"/>)}
-    {Array.from({length:32},(_,i)=><path key={i} d={`M${37+i*5.8} ${128+Math.sin(i*2.1)*7}l2 3m2 2 1 2`} strokeWidth=".9" opacity=".66"/>)}
-    <path d="M39 169 C87 194 171 192 213 158" strokeWidth="1.4"/>
+function BreadMark(){return <g strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  {/* A hand-engraved wheat sprig and scored artisan loaf; all original vector strokes. */}
+  <g fill="none" stroke="#74401F" transform="translate(-2 0)">
+    {[{x:38,y:7,r:-19},{x:63,y:18,r:-9},{x:87,y:35,r:12}].map(({x,y,r},j)=><g key={j} transform={`translate(${x} ${y}) rotate(${r} 0 95)`}>
+      <path d="M0 182Q-9 94 0 12" strokeWidth="2.1"/>
+      {Array.from({length:9},(_,i)=><g key={i} transform={`translate(${Math.sin(i*.36)*-3} ${20+i*11})`}>
+        <path d="M0 10Q-16 5 -13 -9Q0 -6 0 10M0 10Q17 5 14 -9Q2 -5 0 10" fill="#D9A660" strokeWidth="1.05"/>
+        <path d="M-2 6L-21 -23M2 6L21 -23M-5 1L-12 -8M5 1L12 -8" strokeWidth=".95"/>
+      </g>)}
+      <path d="M0 16Q-6 3 0 -7Q5 4 0 16" fill="#E1B371" strokeWidth="1"/>
+    </g>)}
   </g>
-  <g transform="translate(6 -4) rotate(-23 36 132)" stroke="#754426">
-    <path d="M24 187 Q29 102 55 11 M33 188 Q61 113 94 38" strokeWidth="2.4"/>
-    {Array.from({length:8},(_,i)=><g key={i} transform={`translate(${33+i*2.7} ${119-i*13})`}><path d="M0 10 Q-21 2 -17 -15 Q0 -10 0 10 M0 10 Q22 -1 18 -18 Q5 -9 0 10" fill="#E0B36D" strokeWidth="1.3"/><path d="M-12 -8L-20 -27 M13 -9L23 -27 M-7 0L-12 -10 M6 0L13 -11" strokeWidth=".9"/></g>)}
-    {Array.from({length:6},(_,i)=><g key={i} transform={`translate(${61+i*5.4} ${124-i*15})`}><path d="M0 9 Q-17 -2 -13 -15 Q2 -7 0 9 M0 9 Q18 0 17 -15 Q4 -8 0 9" fill="#E6C185" strokeWidth="1.15"/><path d="M-8 -8L-16 -24 M10 -8L19 -26" strokeWidth=".8"/></g>)}
+  <g transform="translate(18 6) rotate(-20 132 142)" stroke="#633517">
+    <path d="M24 141C19 117 40 94 73 86C112 74 167 73 205 91C232 105 240 130 227 151C211 177 160 190 108 189C62 188 30 173 24 141Z" fill="#B8783D" strokeWidth="2.8"/>
+    <path d="M27 133C36 105 71 91 114 86C161 80 202 90 222 112C243 139 205 168 169 174C114 185 53 172 34 152Q23 143 27 133Z" fill="#DFA45E" strokeWidth="1.3"/>
+    <path d="M32 129C49 105 83 95 120 91C154 88 188 94 204 104C176 96 146 102 122 105C86 110 60 117 48 138Z" fill="#F0CF9B" stroke="none"/>
+    <path d="M30 149C48 169 88 177 128 177C172 177 211 162 226 145C216 168 180 182 144 186C92 192 48 178 32 159Z" fill="#945326" strokeWidth="1.1"/>
+    {[{x:62,y:113},{x:108,y:107},{x:157,y:111}].map(({x,y},i)=><g key={i} transform={`translate(${x} ${y}) rotate(${i*4-5})`}>
+      <path d="M-10 19C-4 2 12 -15 25 -24C19 -6 21 6 37 13C21 12 8 15 -10 19Z" fill="#F8DCAE" strokeWidth="1.5"/>
+      <path d="M-10 19C-4 2 12 -15 25 -24M-4 15Q7 -4 19 -15M5 12Q13 -1 21 -5" fill="none" strokeWidth="1.35"/>
+      <path d="M10 14Q19 8 27 11" stroke="#FFF0CB" strokeWidth="2.1" fill="none"/>
+    </g>)}
+    {Array.from({length:36},(_,i)=>{const x=34+i*5.15,y=144+22*Math.sin(Math.PI*i/35);return <path key={'a'+i} d={`M${x} ${y-6}q4 10 8 14m-5 -2 5 5`} strokeWidth=".85" opacity=".88" fill="none"/>})}
+    {Array.from({length:29},(_,i)=>{const x=39+i*6.0,y=153+15*Math.sin(Math.PI*i/28);return <path key={'b'+i} d={`M${x} ${y+5}l8 -8m-5 11 7 -5`} stroke="#663719" strokeWidth=".72" opacity=".8" fill="none"/>})}
+    {Array.from({length:35},(_,i)=>{const x=36+i*5.25,y=137+5*Math.sin(i*1.85);return <path key={'c'+i} d={`M${x} ${y}l2 -2m2 4 1 -1`} stroke="#865027" strokeWidth="1.1" opacity=".7"/>})}
+    <path d="M41 154Q108 195 212 152M47 160Q120 194 204 164M38 122Q48 105 67 101" fill="none" strokeWidth="1.15"/>
   </g>
+</g>}
+
+// Construction strokes belong to the facade, never to the live customer face.
+function SketchGuides(){return <g aria-hidden="true" fill="none" strokeLinecap="round">
+  <g stroke="#5B5147" opacity=".35" strokeWidth="1.25">
+    {[0,1,2,3,4].map(i=><path key={i} d={`M${108+i*19} ${60+i*8}L${174+i*3} 1007M${1649-i*17} ${48+i*15}L${1585-i*5} 1007`}/>)}
+    <path d="M109 111L1669 111M104 464L1664 464M128 506L1651 506M114 956L1668 956M116 956L238 1004M1648 956L1530 1004" opacity=".38"/>
+    {Array.from({length:12},(_,i)=><path key={'h'+i} d={`M${105+i*11} 507l-32 53M${1650-i*11} 511l33 48M${111+i*15} 957l77 49M${1650-i*15} 957l-77 49`} opacity=".6"/>)}
+  </g>
+  <g stroke="#554B40" strokeWidth="1.6" opacity=".32"><path d="M231 480L1555 480L1590 589L204 589ZM248 591V963H1535V591M716 592V960M1045 592V960M883 592V960M254 865H713M1051 865H1530"/><path d="M218 482L1547 482M246 595L242 965M1537 593L1541 964M719 595V958M1043 595V958" strokeWidth=".9"/></g>
+  <g stroke="#B77E4C" opacity=".22" strokeWidth="1.6"><path d="M112 94L281 49M102 109L333 51M1496 50L1659 114M1479 58L1665 136M104 925L297 1008M1663 928L1452 1007"/></g>
 </g>}
 
 export function BakerySign({data,view,lang,thumb=false}:{data:BakeryIdentity;view:BakeryView;lang:StudioLanguage;thumb?:boolean}){
@@ -27,10 +48,10 @@ export function BakerySign({data,view,lang,thumb=false}:{data:BakeryIdentity;vie
   // Single live face. Identical geometry, text and palette in every view; illumination is exterior decoration.
   const face=<g data-studio-content="true" data-width={BAKERY_FACE.width} data-height={BAKERY_FACE.height}>
     <rect width="1200" height="300" fill={BAKERY_FACE.cream}/>
-    <rect x="5" y="5" width="1190" height="290" fill="none" stroke={BAKERY_FACE.copper} strokeWidth="3"/>
+    <rect x="5" y="5" width="1190" height="290" fill="none" stroke={BAKERY_FACE.copper} strokeWidth="5"/><path d="M7 293H1193V7" fill="none" stroke="#84512C" strokeWidth="1.5"/><path d="M7 292V7H1192" fill="none" stroke="#FFFAEA" strokeWidth="2"/>
     <path d="M32 17H1168Q1168 34 1183 34V266Q1168 266 1168 283H32Q32 266 17 266V34Q32 34 32 17Z" fill="none" stroke={BAKERY_FACE.brown} strokeWidth="2.3"/>
     {l.mark&&<g data-bakery-symbol="true">
-      {data.logo?<image data-studio-logo="true" href={data.logo} x="46" y="36" width="294" height="228" preserveAspectRatio="xMidYMid meet"/>:<g transform="translate(64 40) scale(1.08)"><BreadMark/></g>}
+      {data.logo?<image data-studio-logo="true" href={data.logo} x="46" y="36" width="294" height="228" preserveAspectRatio="xMidYMid meet"/>:<g transform="translate(58 29) scale(1.10)"><BreadMark/></g>}
       <path d="M365 42V258" stroke={BAKERY_FACE.brown} strokeWidth="1.8"/>
     </g>}
     {l.names.map(n=><text key={n.lang} data-studio-name={l.kind} x={n.x} y={n.y} fontFamily={n.lang==='fr'?"'Noto Serif', Georgia, serif":"'Noto Naskh Arabic', Arial, serif"} fontWeight="700" fontStyle={n.lang==='fr'?'italic':'normal'} fontSize={n.size} direction={n.lang==='ar'?'rtl':'ltr'} unicodeBidi="plaintext" textAnchor="middle" fill={BAKERY_FACE.brown}>{n.text}</text>)}
@@ -39,11 +60,12 @@ export function BakerySign({data,view,lang,thumb=false}:{data:BakeryIdentity;vie
   </g>;
   // Scene coordinates are measured on the neutral illustration, not a real product specification.
   return <svg className="studio-sign studio-bakery-sign" data-bakery-model={BAKERY_MODEL} data-bakery-view={view} viewBox={flat?"0 0 1240 340":"100 45 1574 971"} role="img" aria-label={label}>
-    {flat?<g><rect width="1240" height="340" fill="#f8f5ef"/><g transform="translate(20 20)">{face}</g></g>:<g>
-      <image data-bakery-scene="common" href="/visuals/studio/bou-common-scene.webp" x="0" y="0" width="1774" height="1016" preserveAspectRatio="none" style={{filter:night?'brightness(.43) saturate(.85)':catalogue?'saturate(.70) contrast(.98)':'saturate(1.12) contrast(1.035)'}}/>
-      {night&&<g><rect x="0" y="0" width="1774" height="1016" fill="#19243b" opacity=".16"/><image data-bakery-scene-detail="true" href="/visuals/studio/bou-common-scene.webp" x="0" y="0" width="1774" height="1016" preserveAspectRatio="none" style={{filter:"brightness(.88) saturate(1.2)",clipPath:"inset(58.27% 14.83% 8.07% 14.83%)"}}/><rect x="245" y="125" width="1299" height="331" fill="#ffcb78" opacity=".64" style={{filter:'blur(12px)'}}/></g>}
+    {flat?<g><rect width="1240" height="340" fill="#f8f5ef"/><rect x="22" y="25" width="1200" height="300" fill="#302013" opacity=".26" style={{filter:"blur(5px)"}}/><g transform="translate(20 20)">{face}</g></g>:<g>
+      <image data-bakery-scene="common" href="/visuals/studio/bou-common-scene.webp" x="0" y="0" width="1774" height="1016" preserveAspectRatio="none" style={{filter:night?'brightness(.32) saturate(.75)':catalogue?'grayscale(.82) sepia(.13) brightness(1.20) contrast(.84)':'saturate(1.15) contrast(1.07)'}}/>
+      {catalogue&&<g><rect width="1774" height="1016" fill="#FAF7ED" opacity=".14"/><SketchGuides/></g>}
+      {night&&<g><rect x="0" y="0" width="1774" height="1016" fill="#172038" opacity=".12"/><image data-bakery-scene-detail="true" href="/visuals/studio/bou-common-scene.webp" x="0" y="0" width="1774" height="1016" preserveAspectRatio="none" style={{filter:"brightness(1.08) saturate(1.35)",clipPath:"inset(58.27% 14.83% 8.07% 14.83%)"}}/>{[170,1622].map(x=><g key={x} aria-hidden="true"><ellipse cx={x} cy="595" rx="55" ry="92" fill="#FFB15A" opacity=".40" style={{filter:"blur(25px)"}}/><ellipse cx={x} cy="603" rx="15" ry="30" fill="#FFE3AC" opacity=".7" style={{filter:"blur(8px)"}}/><rect x={x-10} y="572" width="20" height="54" rx="3" fill="#FFF0C6" opacity=".93"/></g>)}<rect x="245" y="125" width="1299" height="331" fill="#ffcb78" opacity=".88" style={{filter:'blur(18px)'}}/><path d="M262 459H1533" stroke="#FFC36C" strokeWidth="26" opacity=".57" style={{filter:"blur(16px)"}}/></g>}
       <g transform="translate(247 129) scale(1.0775)">{face}</g>
-      {night&&<rect x="248" y="130" width="1291" height="321" stroke="#FFCD7E" strokeWidth="4" fill="none" opacity=".85"/>}
+      {night&&<rect x="248" y="130" width="1291" height="321" stroke="#FFCD7E" strokeWidth="7" fill="none" opacity=".95"/>}
     </g>}
     {thumb&&<title>{label}</title>}
   </svg>;
