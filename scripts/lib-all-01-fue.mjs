@@ -209,4 +209,9 @@ try {
   finally{await page.close();}
  }
 }finally{await browser.close();writeFileSync(join(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({checks:report.checks.length,passed:report.checks.filter(x=>x.pass).length,failed:report.checks.filter(x=>!x.pass),errors:report.errors,captures:report.captures.length}));}
-assert.equal(report.errors.length,0);assert.equal(report.checks.filter(x=>!x.pass).length,0);assert.equal(report.captures.length,672);
+assert.equal(report.errors.length,0);assert.equal(report.checks.filter(x=>!x.pass).length,0);// Preserve the original 672 captures and require the full new R17 matrix.
+const r17Captures=report.captures.filter(name=>name.includes('-R17-'));
+assert.equal(r17Captures.length,2*6*3*2*2);
+assert.equal(report.captures.length-r17Captures.length,672);
+assert.equal(new Set(report.captures).size,report.captures.length);
+assert.equal(report.captures.length,816);

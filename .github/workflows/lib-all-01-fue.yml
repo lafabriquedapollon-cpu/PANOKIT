@@ -33,7 +33,7 @@ jobs:
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-liberal.css)" = 2f82666be2f8cd182d8054ea03131188229921e9
           test "$(git rev-parse HEAD:scripts/lib-all-01-models.test.cjs)" = c1043a694ef9259031066d826bb3d6a4e6a53cd0
           test "$(git rev-parse HEAD:scripts/lib-all-01-layout.test.cjs)" = f454619adf0086257b7e2d6d97c2a00b6811f041
-          test "$(git rev-parse HEAD:scripts/lib-all-01-fue.mjs)" = 5dc7f254ce887f86a25636bf05f144430ae5f140
+          test "$(git rev-parse HEAD:scripts/lib-all-01-fue.mjs)" = 4e79c129ad27ec905cc2bed9e7a6143815457ada
           test "$(git rev-parse HEAD:apps/web/public/fonts/studio/Raleway.ttf)" = d81d42f537c7dc1bbde81b54e4c52a92977a8fde
           test "$(git rev-parse HEAD:apps/web/public/fonts/studio/Heebo.ttf)" = b51ed9b4f20d2f51663d10f8a8debea63792d39a
           test "$(git rev-parse HEAD:apps/web/public/fonts/studio/Raleway-OFL.txt)" = a6b73db200c56a3b2b659f01948fd1b3baca91d5
