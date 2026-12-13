@@ -33,14 +33,13 @@ test('real HTTP transport with ephemeral TLS, explicit bearer and fail-closed ad
   try{
     execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost','-keyout',join(dir,'key.pem'),'-out',join(dir,'cert.pem')],{stdio:'ignore'});
     const key=readFileSync(join(dir,'key.pem')),cert=readFileSync(join(dir,'cert.pem'));
-    let handle:ReturnType<typeof createGuestHttpTransport>;
     let issued=0,revoked=0,quotes=0,quota=true,broken=false;
     const store={async issueLimited(){issued++;if(broken)throw Error('PRIVATE_ERROR');return quota?token:null;},async revoke(bearer:unknown){equal(bearer,token);revoked++;return false;}};
     const server=httpsServer({key,cert},(req,res)=>{void handle(req,res).then(handled=>{if(!handled){res.writeHead(404);res.end();}});});
     await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
     const address=server.address();if(!address||typeof address==='string')throw Error('bind');
     const origin='https://localhost:'+address.port;
-    handle=createGuestHttpTransport(origin,store,async(input,bearer,revalidate)=>{quotes++;eq(input,{fingerprint:'x'});equal(bearer,token);return revalidate?{status:'revalidated'}:{status:'unavailable',reason:'PRIVATE_ERROR'};});
+    const handle=createGuestHttpTransport(origin,store,async(input,bearer,revalidate)=>{quotes++;eq(input,{fingerprint:'x'});equal(bearer,token);return revalidate?{status:'revalidated'}:{status:'unavailable',reason:'PRIVATE_ERROR'};});
     const send=(path:string,opts:{body?:string;headers?:Record<string,string>;method?:string}={})=>new Promise<{status:number;headers:Record<string,unknown>;body:string}>((resolve,reject)=>{
       const body=opts.body??'{}';const req=httpsRequest({host:'127.0.0.1',port:address.port,servername:'localhost',ca:cert,path,method:opts.method??'POST',headers:{host:'localhost:'+address.port,origin,'content-type':'application/json','content-length':String(Buffer.byteLength(body)),...opts.headers}},res=>{let data='';res.setEncoding('utf8');res.on('data',chunk=>data+=chunk);res.on('end',()=>resolve({status:res.statusCode!,headers:res.headers,body:data}));});req.on('error',reject);req.end(body);
     });
