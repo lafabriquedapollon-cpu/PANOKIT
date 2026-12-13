@@ -1,7 +1,7 @@
 name: J06 B PostgreSQL and HTTP LAB (no deploy)
 on:
   push:
-    branches: [main, feature/j06-b-pg-http-lab-20261127, feature/j06-c-validity-lab-20261127]
+    branches: [main, feature/j06-b-pg-http-lab-20261127, feature/j06-c-validity-lab-20261127, feature/j06-met-08-20261213]
   pull_request:
     branches: [main]
 permissions:
@@ -42,6 +42,7 @@ jobs:
           export J06_ENGINE="$GITHUB_WORKSPACE/apps/api/dist/j06/quote-lab.js"
           export J06_PORT="$GITHUB_WORKSPACE/apps/api/dist/j06/quote-pg-lab.js"
           export J06_HTTP="$GITHUB_WORKSPACE/apps/api/dist/j06/quote-http-lab.js"
+          export J06_MET13_PG_CHECKS=YES
           mkdir -m 700 "$RUNNER_TEMP/j06-pg"
           cp apps/api/security/j03/industrial-lab.sql apps/api/security/j06/* "$RUNNER_TEMP/j06-pg/"
           cp apps/api/security/sec01-compose/package-lock.json "$RUNNER_TEMP/j06-pg/"
