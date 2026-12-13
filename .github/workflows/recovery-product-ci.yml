@@ -1,7 +1,7 @@
 name: PANOKIT recovery product CI (no deploy)
 on:
   push:
-    branches: [recovery/product-01b, main, quality/main-ci-20261127]
+    branches: [recovery/product-01b, main, quality/main-ci-20261127, feature/j06-met-08-20261213]
   pull_request:
     branches: [main]
 permissions:
