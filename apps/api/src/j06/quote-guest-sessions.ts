@@ -11,6 +11,9 @@ const ownerOf=(token:unknown):string|null=>hex(token)?createHash('sha256').updat
 const identitySql="select session_user::text as login,current_user::text as role,current_database() as db, r.rolsuper as superuser,r.rolbypassrls as bypassrls,r.rolcreaterole as createrole,r.rolcreatedb as createdb,r.rolreplication as replication from pg_catalog.pg_roles r where r.rolname=current_user";
 const table='panokit_quote_private.guest_sessions';
 const insertSql=`insert into ${table}(session_hash,issued_at,expires_at) select $1,t,t+$2::integer*interval '1 second' from (select clock_timestamp() as t) s returning session_hash`;
+const quotaTable='panokit_quote_private.guest_issue_budget';
+// One DB-wide fixed window, configured outside the request. UPDATE serializes writers.
+const quotaSql=`with t as (select clock_timestamp() as now) update ${quotaTable} q set window_start=case when q.window_start+q.window_seconds*interval '1 second'<=t.now then t.now else q.window_start end, used=case when q.window_start+q.window_seconds*interval '1 second'<=t.now then 1 else q.used+1 end from t where q.singleton and (q.window_start+q.window_seconds*interval '1 second'<=t.now or q.used<q.max_issues) returning singleton`;
 const revokeSql=`update ${table} set revoked_at=clock_timestamp() where session_hash=$1 and revoked_at is null returning session_hash`;
 const activeSql=`select session_hash,(revoked_at is null and expires_at>clock_timestamp()) as active from ${table} where session_hash=$1`;
 const result=(owner:string,active:boolean)=>Object.freeze({sessionHash:owner,active});
@@ -38,14 +41,27 @@ export function createQualificationGuestSessions(connect:()=>Promise<Client>,ide
       return fail();
     }finally{if(client){try{await client.close();}catch{/* dedicated connection never reused */}}}
   }
+  async function insertSession(client:Client):Promise<string>{
+    const token=randomBytes(32).toString('hex'),owner=ownerOf(token)!;
+    const r=await client.query(insertSql,[owner,lifetimeSeconds]);
+    if(r.command!=='INSERT'||!one(r.rows,owner))return fail();
+    return token;
+  }
   return Object.freeze({
-    async issue():Promise<string>{
-      const token=randomBytes(32).toString('hex'),owner=ownerOf(token)!;
-      await transaction(async client=>{
-        const r=await client.query(insertSql,[owner,lifetimeSeconds]);
-        if(r.command!=='INSERT'||!one(r.rows,owner))return fail();
+    // Compatibility for internal MET-15 callers; HTTP must use issueLimited only.
+    async issue():Promise<string>{return transaction(insertSession);},
+    async issueLimited():Promise<string|null>{
+      return transaction(async client=>{
+        const q=await client.query(quotaSql);
+        if(q.command!=='UPDATE'||q.rows.length>1)return fail();
+        if(q.rows.length===1){
+          if(q.rows[0].singleton!==true)return fail();
+          return insertSession(client);
+        }
+        const configured=await client.query(`select singleton from ${quotaTable} where singleton`);
+        if(configured.command!=='SELECT'||configured.rows.length!==1||configured.rows[0].singleton!==true)return fail();
+        return null;
       });
-      return token;
     },
     async revoke(token:unknown):Promise<boolean>{
       const owner=ownerOf(token);if(owner===null)return false;

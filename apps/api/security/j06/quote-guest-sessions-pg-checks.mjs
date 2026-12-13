@@ -59,4 +59,6 @@ export async function runMet15PgChecks({admin,login,close,connect,db,role,ns,fro
   });
   await test('runtime cannot delete and cannot extend a session lifetime',async()=>{await withRole(async c=>{await assert.rejects(()=>c.query(`delete from ${table} where session_hash=$1`,[owner]),e=>e?.code==='42501');await assert.rejects(()=>c.query(`update ${table} set expires_at=clock_timestamp()+interval '1 day' where session_hash=$1`,[owner]),e=>e?.code==='42501');});});
   assert.equal(passed,8);console.log('J06_MET15_PG_RESULT '+JSON.stringify({passed,total:8,failed:0}));
+  const {runMet16PgChecks}=await import('./quote-guest-http-pg-checks.mjs');
+  await runMet16PgChecks({admin,login,close,connect,db,role,ns,from,request,approved});
 }
