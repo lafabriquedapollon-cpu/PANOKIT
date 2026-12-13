@@ -1,0 +1,71 @@
+# CANDIDAT NON APPLIQUÉ. GO commit distinct requis.
+name: SF-01 D01 targeted Studio FUE (no deploy)
+on:
+  push:
+    branches: [feature/sf01-d01-qualification-20261213]
+permissions:
+  contents: read
+jobs:
+  sf01:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify pinned main and test-only boundary
+        run: |
+          set -euo pipefail
+          base=6f528d593d37623cff80f6ba329d51d70cf834e6
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$base"
+          test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf01-d01-fue.yml scripts/sf01-d01-fue.mjs | LC_ALL=C sort)"
+          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-dental.tsx)" = 4e66c74f5ab1e22735bb6dc98db959ec16b8f662
+          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-dental-models.ts)" = d054942746800811601c3af26c907daec6452958
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: "10.22.0"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24.13.1"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - name: Pinned Playwright installation
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/panokit-playwright
+          cp apps/api/security/sec01-compose/browser.package-lock.json /tmp/panokit-playwright/package-lock.json
+          cd /tmp/panokit-playwright
+          printf '%s\n' '{"name":"panokit-browser-lab","version":"0.0.0","private":true,"dependencies":{"playwright":"1.65.1"}}' > package.json
+          echo '089dd64d2f709c5ac17b105afb5d1ef79c2af98d6a9afe597955b431d9b90c28  package-lock.json' | sha256sum -c -
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/playwright install chromium
+      - name: Actual Studio D01 acceptance
+        run: |
+          set -euo pipefail
+          export SF01_EVIDENCE="$RUNNER_TEMP/sf01-evidence"
+          mkdir -p "$SF01_EVIDENCE"
+          pnpm --filter @panokit/web start --hostname 127.0.0.1 --port 3000 > "$SF01_EVIDENCE/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do curl --fail --silent http://127.0.0.1:3000/studio >/dev/null && break; sleep 1; done
+          curl --fail --silent http://127.0.0.1:3000/studio >/dev/null
+          status=0
+          node scripts/sf01-d01-fue.mjs || status=$?
+          kill "$server" 2>/dev/null || true
+          wait "$server" 2>/dev/null || true
+          trap - EXIT
+          (cd "$SF01_EVIDENCE"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          exit "$status"
+      - name: Upload real Studio evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sf01-d01-studio-evidence
+          path: ${{ runner.temp }}/sf01-evidence
+          retention-days: 30
+          if-no-files-found: error
