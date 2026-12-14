@@ -18,15 +18,19 @@ jobs:
           set -euo pipefail
           base=49f6c4636718847a9a8040a8fdf94e4b66ab79ae
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "$base"
+          previous=68c698f09b998de60533903ead0871ff0b57b9d9
+          test "$(git rev-parse HEAD^)" = "$previous"
+          test "$(git rev-parse "$previous"^)" = "$base"
+          test "$(git diff --name-only --no-renames "$previous" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' apps/web/src/app/studio/studio-bakery-signature.ts scripts/ci-guard-01.sh .github/workflows/sf04-bou02-fue.yml | LC_ALL=C sort)"
+          git diff --exit-code --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$previous" HEAD -- . ':(exclude,literal)apps/web/src/app/studio/studio-bakery-signature.ts' ':(exclude,literal)scripts/ci-guard-01.sh' ':(exclude,literal).github/workflows/sf04-bou02-fue.yml'
           test "$(git diff --name-only --no-renames "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' apps/web/src/app/studio/studio-bakery-models.ts apps/web/src/app/studio/studio-bakery.tsx apps/web/src/app/studio/studio-client.tsx scripts/sf04-bou02-fue.mjs apps/web/src/app/studio/studio-bakery-signature.ts scripts/ci-guard-01.sh .github/workflows/sf04-bou02-fue.yml | LC_ALL=C sort)"
           git diff --exit-code --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$base" HEAD -- . ':(exclude,literal)apps/web/src/app/studio/studio-bakery-models.ts' ':(exclude,literal)apps/web/src/app/studio/studio-bakery.tsx' ':(exclude,literal)apps/web/src/app/studio/studio-client.tsx' ':(exclude,literal)scripts/sf04-bou02-fue.mjs' ':(exclude,literal)apps/web/src/app/studio/studio-bakery-signature.ts' ':(exclude,literal)scripts/ci-guard-01.sh' ':(exclude,literal).github/workflows/sf04-bou02-fue.yml'
           test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery-models.ts)" = "$(printf '100644 blob b5b8b6f8f3dca249d40407da932ebef001ccc2ac\tapps/web/src/app/studio/studio-bakery-models.ts')"
           test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery.tsx)" = "$(printf '100644 blob e3aee7577c5fa45a8b0058f0fed4857122db92f1\tapps/web/src/app/studio/studio-bakery.tsx')"
           test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-client.tsx)" = "$(printf '100644 blob 268c47c44156e143965207e25116190c8483914c\tapps/web/src/app/studio/studio-client.tsx')"
           test "$(git ls-tree HEAD -- scripts/sf04-bou02-fue.mjs)" = "$(printf '100644 blob 88a2e6231d1a7a8410684bd5fdd9c8162d772e20\tscripts/sf04-bou02-fue.mjs')"
-          test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery-signature.ts)" = "$(printf '100644 blob 78f418585f7bd016976bde100b12fa42d924679e\tapps/web/src/app/studio/studio-bakery-signature.ts')"
-          test "$(git ls-tree HEAD -- scripts/ci-guard-01.sh)" = "$(printf '100644 blob 558a3b26a24c2b753df9316835aa8dcfbeab969d\tscripts/ci-guard-01.sh')"
+          test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery-signature.ts)" = "$(printf '100644 blob caaf06d4c1de834a6b3c0f41d588ec5dea3d5643\tapps/web/src/app/studio/studio-bakery-signature.ts')"
+          test "$(git ls-tree HEAD -- scripts/ci-guard-01.sh)" = "$(printf '100644 blob c63cf6c75604b959811ff9ca196d15aa0262f127\tscripts/ci-guard-01.sh')"
           bash scripts/ci-guard-01.sh c2b58d600cc03eeea46d1b93cb25d0422218be9d HEAD --self-test
           bash scripts/ci-guard-01.sh ce310288c57ab2201db6fb9992cc7ba019d0bc37 HEAD --self-test
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1

@@ -14,7 +14,7 @@ export function signatureLayout(data:BakeryIdentity,lang:StudioLanguage,measure?
   const fr=data.fr.trim(),ar=data.ar.trim(),empty=!fr&&!ar,mark=!!data.logo||data.symbol;
   const x0=mark?384:64,x1=mark?1128:1136,cx=(x0+x1)/2,hasMention=data.mention!=='none';
   const title=hasMention?BAKERY_MENTIONS.find(m=>m.id===data.mention)?.[lang]??'':'';
-  const titleNode:SignatureText={text:title,lang,x:cx,y:252,size:lang==='ar'?50:data.mention==='pastry'?52:47,weight:500,left:x0,right:x1};
+  const titleNode:SignatureText={text:title,lang,x:cx,y:252,size:lang==='ar'?50:data.mention==='pastry'?56:47,weight:500,left:x0,right:x1};
   function names(f:string,a:string){
     const both=!!f&&!!a,mid=(x0+x1)/2;
     return ([['fr',f],['ar',a]] as const).filter(([,text])=>!!text).map(([locale,text])=>{
