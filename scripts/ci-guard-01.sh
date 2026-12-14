@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI-GUARD-01: exact owner-approved DENT R3.4 / MED R4 tree entries; no directory exemptions.
+# CI-GUARD-01: exact owner-approved DENT R3.4 / MED R4 / BOU-01 R8 tree entries; no directory exemptions.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 baseline="${1:?historical checkpoint required}"
@@ -15,20 +15,30 @@ paths=(
   apps/web/src/app/studio/studio-dental.tsx
   apps/web/src/app/studio/studio-medical-models.ts
   apps/web/src/app/studio/studio-medical.tsx
+  apps/web/src/app/studio/studio-bakery-models.ts
+  apps/web/src/app/studio/studio-bakery.css
+  apps/web/src/app/studio/studio-bakery.tsx
+  apps/web/public/visuals/studio/bou-common-scene.webp
+  apps/web/public/visuals/studio/bou-catalogue-hd.webp
 )
 blobs=(
-  2556f408f62e668055400e774af0f34e7bd0a135
+  ddf4ce938926884d39dac522b24092d9dad35f0c
   d054942746800811601c3af26c907daec6452958
   a257b9d74c6cf331ac114423da23225e1dbb47e9
   4e66c74f5ab1e22735bb6dc98db959ec16b8f662
   2546d5253d2e73b5717ea74243f2f06fe7a83857
   af7ad44a7bf77d602b732b82935a1adb1c7bb684
+  e3964ad682a8878e7749581c249b851a999059a2
+  c9c7fabd1b4a6390db5d6c1462b6c46c6a6346ef
+  c79838876b09bf9b64523ce3a2e8651e9ea7c14a
+  2dd02229590f04fc2ce6fbb01175764b85175aff
+  7cf8e32f06474946c494da33814d61f264f8668f
 )
 protected=(apps/api/src/app.module.ts apps/api/src/main.ts apps/web/src/app vercel.json apps/api/vercel.json apps/web/vercel.json)
 verify() {
   local candidate="$1" i actual expected path rc
   local -a exclusions=()
-  # Compare the entire original protected scope, except six exact literal paths.
+  # Compare the entire original protected scope, except exact literal paths; every exception is pinned below.
   for path in "${paths[@]}"; do exclusions+=(":(exclude,literal)$path"); done
   if git diff --quiet --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$baseline" "$candidate" -- "${protected[@]}" "${exclusions[@]}"; then :; else
     rc=$?; echo "Historical protected scope differs (status $rc)" >&2; return "$rc"
@@ -58,14 +68,15 @@ if [[ "${3:-}" == "--self-test" ]]; then
     echo "NEGATIVE PASS: $label rejected"
   }
   for i in "${!paths[@]}"; do
-    reset_index; git update-index --add --cacheinfo "100644,${blobs[(i+1)%6]},${paths[i]}"; reject "changed blob ${paths[i]}"
+    reset_index; git update-index --add --cacheinfo "100644,${blobs[(i+1)%${#blobs[@]}]},${paths[i]}"; reject "changed blob ${paths[i]}"
     reset_index; git update-index --force-remove -- "${paths[i]}"; reject "deleted ${paths[i]}"
     reset_index; git update-index --add --cacheinfo "100755,${blobs[i]},${paths[i]}"; reject "changed mode ${paths[i]}"
     reset_index; git update-index --add --cacheinfo "120000,${blobs[i]},${paths[i]}"; reject "symlink substitution ${paths[i]}"
   done
   reset_index; git update-index --add --cacheinfo "100644,deabc9c01c2f0d7f90e34401060de2ae9615d72b,${paths[0]}"; reject "rollback to superseded DENT-only Studio client"
+  reset_index; git update-index --add --cacheinfo "100644,2556f408f62e668055400e774af0f34e7bd0a135,${paths[0]}"; reject "rollback to superseded MED Studio client"
   for path in apps/web/src/app/studio/ci-guard-unapproved.ts apps/web/src/app/ci-guard-unapproved.ts apps/api/src/app.module.ts apps/api/src/main.ts vercel.json apps/api/vercel.json apps/web/vercel.json; do
     reset_index; git update-index --add --cacheinfo "100644,${blobs[0]},$path"; reject "unapproved path $path"
   done
-  echo "CI-GUARD-01 NEGATIVE 32/32 PASS"
+  echo "CI-GUARD-01 NEGATIVE 53/53 PASS"
 elif [[ -n "${3:-}" ]]; then echo "Unknown option" >&2; exit 2; fi

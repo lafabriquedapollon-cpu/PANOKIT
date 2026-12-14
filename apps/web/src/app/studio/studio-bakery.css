@@ -1,0 +1,5 @@
+/* Restricted to the bakery candidate. No changes to existing DENT/MED/general layouts. */
+.studio-page .studio-bakery-tile svg {aspect-ratio:1574/971;}
+.studio-page #studio-bakery-fr,.studio-page #studio-bakery-ar,.studio-page #studio-bakery-mention{min-height:44px;margin-bottom:8px;}
+.studio-page .studio-views:has(button:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr));}
+@media(min-width:650px){.studio-page .studio-views:has(button:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr));}}
