@@ -18,17 +18,19 @@ jobs:
           set -euo pipefail
           base=6f528d593d37623cff80f6ba329d51d70cf834e6
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "510e0e81a8c85e2a3a9354693a2c58732819a1fd"
-          test "$(git rev-parse HEAD^^)" = "bde7e88b4f9df9fb2eb873d2576efc4494407a8c"
-          test "$(git rev-parse HEAD^^^)" = "2b3eacadc39936943b0d8a961f63bac1b1714763"
-          test "$(git rev-parse HEAD^^^^)" = "3a8045f0d8c2f03a128658e35f407525b802ca0d"
-          test "$(git rev-parse HEAD^^^^^)" = "c0491d20ff0c8a02dcdd30f9638bee9bbfd75560"
-          test "$(git rev-parse HEAD^^^^^^)" = "$base"
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf04-bou01-fue.yml scripts/sf04-bou01-fue.mjs apps/web/src/app/studio/studio-bakery-models.ts apps/web/src/app/studio/studio-bakery.tsx | LC_ALL=C sort)"
+          test "$(git rev-parse HEAD^)" = "da9e96ed54cb9fe2c37c58fbcb551806c2d0b2fe"
+          test "$(git rev-parse HEAD^^)" = "510e0e81a8c85e2a3a9354693a2c58732819a1fd"
+          test "$(git rev-parse HEAD^^^)" = "bde7e88b4f9df9fb2eb873d2576efc4494407a8c"
+          test "$(git rev-parse HEAD^^^^)" = "2b3eacadc39936943b0d8a961f63bac1b1714763"
+          test "$(git rev-parse HEAD^^^^^)" = "3a8045f0d8c2f03a128658e35f407525b802ca0d"
+          test "$(git rev-parse HEAD^^^^^^)" = "c0491d20ff0c8a02dcdd30f9638bee9bbfd75560"
+          test "$(git rev-parse HEAD^^^^^^^)" = "$base"
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf04-bou01-fue.yml scripts/sf04-bou01-fue.mjs apps/web/src/app/studio/studio-bakery.tsx apps/web/public/visuals/studio/bou-catalogue-hd.webp | LC_ALL=C sort)"
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-bakery-models.ts)" = e3964ad682a8878e7749581c249b851a999059a2
-          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-bakery.tsx)" = 4e448d65f0510488a4aff25fc08392283e9c7951
-          test "$(git rev-parse HEAD:scripts/sf04-bou01-fue.mjs)" = e88ca2f3b9d193f548790253fbca74c1c4ceb7be
-          test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf04-bou01-fue.yml scripts/sf04-bou01-fue.mjs apps/web/public/visuals/studio/bou-common-scene.webp apps/web/src/app/studio/studio-bakery-models.ts apps/web/src/app/studio/studio-bakery.css apps/web/src/app/studio/studio-bakery.tsx apps/web/src/app/studio/studio-client.tsx | LC_ALL=C sort)"
+          test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-bakery.tsx)" = c79838876b09bf9b64523ce3a2e8651e9ea7c14a
+          test "$(git rev-parse HEAD:apps/web/public/visuals/studio/bou-catalogue-hd.webp)" = 7cf8e32f06474946c494da33814d61f264f8668f
+          test "$(git rev-parse HEAD:scripts/sf04-bou01-fue.mjs)" = e1b2cb301e843985d0ab7002999da7a5d558f8bb
+          test "$(git diff --name-only "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf04-bou01-fue.yml scripts/sf04-bou01-fue.mjs apps/web/public/visuals/studio/bou-common-scene.webp apps/web/public/visuals/studio/bou-catalogue-hd.webp apps/web/src/app/studio/studio-bakery-models.ts apps/web/src/app/studio/studio-bakery.css apps/web/src/app/studio/studio-bakery.tsx apps/web/src/app/studio/studio-client.tsx | LC_ALL=C sort)"
           test "$(git rev-parse HEAD:apps/web/public/visuals/studio/bou-common-scene.webp)" = 2dd02229590f04fc2ce6fbb01175764b85175aff
           test "$(git rev-parse HEAD:apps/web/src/app/studio/studio-client.tsx)" = ddf4ce938926884d39dac522b24092d9dad35f0c
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1

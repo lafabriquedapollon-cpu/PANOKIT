@@ -10,6 +10,9 @@ const report={head:process.env.GITHUB_SHA,checks:[],errors:[],captures:[],accept
 const check=(id,pass,details)=>report.checks.push({id,pass:!!pass,details});
 const asset=await fetch(origin+'/visuals/studio/bou-common-scene.webp');
 check('scene/integrity',asset.ok&&asset.headers.get('content-type')?.includes('image/webp')&&createHash('sha256').update(Buffer.from(await asset.arrayBuffer())).digest('hex')==='9d61ca42303df9d8c5ace7858d98ccf77188c3f688a33d497b4458d5cb5879d9');
+const hdPath='/visuals/studio/bou-catalogue-hd.webp';
+const hdAsset=await fetch(origin+hdPath);
+check('catalogue-hd/integrity',hdAsset.ok&&hdAsset.headers.get('content-type')?.includes('image/webp')&&createHash('sha256').update(Buffer.from(await hdAsset.arrayBuffer())).digest('hex')==='8cb7217c171bb6d6e51dcfe052d6f3fbcedf823be42a4807df82b18c09d7d7bf');
 const identities=[['empty','',''],['A','A',''],['AM','AM',''],['WWWW','WWWW',''],['medium','Le Fournil',''],['long32','W'.repeat(32),''],['ar','','مخبزة النور'],['both','NOUR','نور'],['over33','W'.repeat(33),''],['ar33','','ن'.repeat(33)]];
 const views=['catalogue','plat','jour','nuit'];
 const browser=await chromium.launch({headless:true});
@@ -21,6 +24,7 @@ try{
    const response=await page.goto(origin+'/studio?lang='+lang,{waitUntil:'networkidle'});
    check(key+'/http',response?.ok());check(key+'/direction',await page.locator('main').getAttribute('dir')===(lang==='ar'?'rtl':'ltr'));
    await page.locator('.studio-dental-switch button').nth(3).click();
+   check(key+'/catalogue-hd/decode',await page.evaluate(async path=>{const img=new Image();img.src=path;try{await img.decode();return img.naturalWidth===1574&&img.naturalHeight===971;}catch{return false;}},hdPath));
    const preview=page.locator('.studio-main-sign-scroll > svg'),frInput=page.locator('#studio-bakery-fr'),arInput=page.locator('#studio-bakery-ar'),symbol=page.locator('#studio-bakery-symbol'),mention=page.locator('#studio-bakery-mention'),panel=page.locator('#studio-logo-panel');
    check(key+'/one-model',await page.locator('[data-bakery-choice="BOU-01-v1"]').count()===1);
    check(key+'/locked-controls',await page.locator('.studio-palette,#studio-info-panel,#studio-colors-panel,#studio-price-review').count()===0);
@@ -53,8 +57,8 @@ try{
        check(id+'/mention',g.filter(n=>n.kind==='title').length===(m==='none'?0:1));
        check(id+'/mark',await preview.locator('[data-bakery-symbol]').count()===(mode==='none'?0:1)&&await preview.locator('[data-studio-logo]').count()===(mode==='logo'?1:0));
        if(mode==='logo')check(id+'/logo-ratio',await preview.locator('[data-studio-logo]').getAttribute('preserveAspectRatio')==='xMidYMid meet'&&await symbol.isDisabled());
-       check(id+'/scene',await preview.locator('[data-bakery-scene]').count()===(view==='plat'?0:1)&&await preview.locator('[data-bakery-scene="common"]').count()===(view==='jour'||view==='nuit'?1:0)&&await preview.locator('[data-bakery-scene="catalogue-r6"]').count()===(view==='catalogue'?1:0)&&await preview.locator('[data-bakery-projection="three-quarter"] > g > [data-studio-content]').count()===(view==='catalogue'?1:0)&&await preview.locator('[data-studio-content]').count()===1);
-       if(view==='catalogue')check(id+'/projection',await preview.evaluate(svg=>{const p=svg.querySelector('[data-bakery-projection="three-quarter"]'),scene=svg.querySelector('[data-bakery-scene="catalogue-r6"]'),m=p?.transform.baseVal.consolidate()?.matrix;return !!m&&m.a===1&&Math.abs(m.b-.085)<1e-6&&m.c===0&&m.d===1&&m.e===275&&m.f===96&&!!scene&&!scene.querySelector('text,image,[data-studio-content]');}));
+       check(id+'/scene',await preview.locator('[data-bakery-scene]').count()===(view==='plat'?0:1)&&await preview.locator('[data-bakery-scene="common"]').count()===(view==='jour'||view==='nuit'?1:0)&&await preview.locator('[data-bakery-scene="catalogue-hd-r8"]').count()===(view==='catalogue'?1:0)&&await preview.locator('[data-bakery-projection="three-quarter"] > g > [data-studio-content]').count()===(view==='catalogue'?1:0)&&await preview.locator('[data-studio-content]').count()===1);
+       if(view==='catalogue')check(id+'/projection',await preview.evaluate(svg=>{const p=svg.querySelector('[data-bakery-projection="three-quarter"]'),scene=svg.querySelector('[data-bakery-scene="catalogue-hd-r8"]'),m=p?.transform.baseVal.consolidate()?.matrix;return !!m&&m.a===1&&Math.abs(m.b-.085)<1e-6&&m.c===0&&m.d===1&&m.e===275&&m.f===96&&!!scene&&scene.localName==='image'&&scene.getAttribute('href')==='/visuals/studio/bou-catalogue-hd.webp'&&scene.getAttribute('x')==='100'&&scene.getAttribute('y')==='45'&&scene.getAttribute('width')==='1574'&&scene.getAttribute('height')==='971'&&scene.getAttribute('preserveAspectRatio')==='none'&&scene.getAttribute('aria-hidden')==='true'&&scene.nextElementSibling===p&&scene.childElementCount===0&&!scene.closest('[data-studio-content]');}));
        check(id+'/original',await frInput.inputValue()===fr&&await arInput.inputValue()===ar);
        check(id+'/gate',await page.locator('.studio-gate button').isDisabled()&&await page.locator('[data-bakery-hold]').isVisible());
        check(id+'/reflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
