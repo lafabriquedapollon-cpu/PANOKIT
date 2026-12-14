@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI-GUARD-01: exact owner-approved DENT R3.4 / MED R4 / BOU-01 R8 tree entries; no directory exemptions.
+# CI-GUARD-01: exact owner-approved DENT R3.4 / MED R4 / BOU-01 R8 / BOU-02 R2 tree entries; no directory exemptions.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 baseline="${1:?historical checkpoint required}"
@@ -18,19 +18,21 @@ paths=(
   apps/web/src/app/studio/studio-bakery-models.ts
   apps/web/src/app/studio/studio-bakery.css
   apps/web/src/app/studio/studio-bakery.tsx
+  apps/web/src/app/studio/studio-bakery-signature.ts
   apps/web/public/visuals/studio/bou-common-scene.webp
   apps/web/public/visuals/studio/bou-catalogue-hd.webp
 )
 blobs=(
-  ddf4ce938926884d39dac522b24092d9dad35f0c
+  268c47c44156e143965207e25116190c8483914c
   d054942746800811601c3af26c907daec6452958
   a257b9d74c6cf331ac114423da23225e1dbb47e9
   4e66c74f5ab1e22735bb6dc98db959ec16b8f662
   2546d5253d2e73b5717ea74243f2f06fe7a83857
   af7ad44a7bf77d602b732b82935a1adb1c7bb684
-  e3964ad682a8878e7749581c249b851a999059a2
+  b5b8b6f8f3dca249d40407da932ebef001ccc2ac
   c9c7fabd1b4a6390db5d6c1462b6c46c6a6346ef
-  c79838876b09bf9b64523ce3a2e8651e9ea7c14a
+  e3aee7577c5fa45a8b0058f0fed4857122db92f1
+  caaf06d4c1de834a6b3c0f41d588ec5dea3d5643
   2dd02229590f04fc2ce6fbb01175764b85175aff
   7cf8e32f06474946c494da33814d61f264f8668f
 )
@@ -75,8 +77,12 @@ if [[ "${3:-}" == "--self-test" ]]; then
   done
   reset_index; git update-index --add --cacheinfo "100644,deabc9c01c2f0d7f90e34401060de2ae9615d72b,${paths[0]}"; reject "rollback to superseded DENT-only Studio client"
   reset_index; git update-index --add --cacheinfo "100644,2556f408f62e668055400e774af0f34e7bd0a135,${paths[0]}"; reject "rollback to superseded MED Studio client"
+  reset_index; git update-index --add --cacheinfo "100644,ddf4ce938926884d39dac522b24092d9dad35f0c,apps/web/src/app/studio/studio-client.tsx"; reject "rollback to BOU-01 R8 Studio client"
+  reset_index; git update-index --add --cacheinfo "100644,e3964ad682a8878e7749581c249b851a999059a2,apps/web/src/app/studio/studio-bakery-models.ts"; reject "rollback to BOU-01 R8 bakery models"
+  reset_index; git update-index --add --cacheinfo "100644,c79838876b09bf9b64523ce3a2e8651e9ea7c14a,apps/web/src/app/studio/studio-bakery.tsx"; reject "rollback to BOU-01 R8 bakery renderer"
+  reset_index; git update-index --add --cacheinfo "100644,78f418585f7bd016976bde100b12fa42d924679e,apps/web/src/app/studio/studio-bakery-signature.ts"; reject "rollback to BOU-02 R1 signature"
   for path in apps/web/src/app/studio/ci-guard-unapproved.ts apps/web/src/app/ci-guard-unapproved.ts apps/api/src/app.module.ts apps/api/src/main.ts vercel.json apps/api/vercel.json apps/web/vercel.json; do
     reset_index; git update-index --add --cacheinfo "100644,${blobs[0]},$path"; reject "unapproved path $path"
   done
-  echo "CI-GUARD-01 NEGATIVE 53/53 PASS"
+  echo "CI-GUARD-01 NEGATIVE 61/61 PASS"
 elif [[ -n "${3:-}" ]]; then echo "Unknown option" >&2; exit 2; fi
