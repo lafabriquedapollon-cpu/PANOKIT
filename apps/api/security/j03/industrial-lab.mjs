@@ -397,8 +397,58 @@ try{
  for(const r of ['anon','authenticated','service_role'])await aclAdmin.query('create role '+r+' nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls');
  const ac=await connect('postgres',pw,aclDb);
  await ac.query('revoke connect,temporary on database '+aclDb+' from public; revoke create on schema public from public; create schema auth; create table auth.users(id uuid primary key); create table auth.sessions(id uuid primary key); revoke all on schema auth from public;');
+ // R3 recovery fixture: synthetic old catalogue and nonempty identities, no hosted access.
+ for(const r of ['panokit_preflight','pk_fiche_r1_reader'])await aclAdmin.query('create role '+r+' nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls');
+ await ac.query(`create schema panokit_private;
+ create table panokit_private.fiche_document_dossiers(dossier_id text primary key);
+ create table panokit_private.fiche_document_assignments(dossier_id text references panokit_private.fiche_document_dossiers, responsibility text);
+ alter table panokit_private.fiche_document_dossiers enable row level security;
+ alter table panokit_private.fiche_document_dossiers force row level security;
+ create schema storage; create table storage.buckets(id text primary key); create table storage.objects(id uuid primary key);
+ create table auth.identities(id uuid primary key); create table auth.refresh_tokens(id bigint primary key); create table auth.mfa_factors(id uuid primary key);
+ insert into panokit_private.fiche_document_dossiers values('test-r3');
+ insert into panokit_private.fiche_document_assignments values('test-r3','contributor');
+ insert into auth.users values('00000000-0000-4000-8000-000000000701');
+ insert into auth.identities values('00000000-0000-4000-8000-000000000702');
+ insert into auth.sessions values('00000000-0000-4000-8000-000000000703');
+ insert into storage.buckets values('test-r3');
+ insert into storage.objects values('00000000-0000-4000-8000-000000000704');`);
+ const recoverySql=readFileSync(new URL('./dev_auth_foundation.CANDIDATE.sql',import.meta.url),'utf8');
+ const r3Marker='-- R3: compare protected baseline before COMMIT (TEST_ONLY injection anchor).';
+ assert.equal(recoverySql.split(r3Marker).length,2);
+ assert.equal(recoverySql.split('\nCOMMIT;').length,2);
+ const protectedState=async()=> (await ac.query(`select
+ (select jsonb_agg(to_jsonb(d) order by dossier_id) from panokit_private.fiche_document_dossiers d) as dossiers,
+ (select jsonb_agg(to_jsonb(a) order by dossier_id) from panokit_private.fiche_document_assignments a) as assignments,
+ (select jsonb_agg(id order by id) from auth.users) as users,
+ (select jsonb_agg(id order by id) from auth.sessions) as sessions,
+ (select jsonb_agg(id order by id) from auth.identities) as identities,
+ (select jsonb_agg(id order by id) from storage.buckets) as buckets,
+ (select jsonb_agg(id order by id) from storage.objects) as objects,
+ has_schema_privilege('anon','panokit_private','USAGE') as anon_usage`)).rows[0];
+ const r3Before=await protectedState();
+ assert.equal(r3Before.assignments[0].responsibility,'contributor');
+ assert.equal(r3Before.anon_usage,false);
+ let recoveryPassed=0;
+ async function recoveryReject(label,sql,message){
+  try{await assert.rejects(()=>ac.query(sql),e=>e?.code==='P0001'&&e.message===message);}
+  finally{await ac.query('ROLLBACK');}
+  assert.equal(await scalar(ac,"select to_regnamespace('panokit_industrial_private') is null"),true);
+  assert.equal(await scalar(ac,"select count(*)::int from pg_roles where rolname='panokit_industrial_runtime_dev'"),0);
+  assert.deepEqual(await protectedState(),r3Before);
+  recoveryPassed++;console.log('MIG01_RECOVERY '+JSON.stringify({label,status:'PASS'}));
+ }
+ await recoveryReject('same-row-count mutation',recoverySql.replace(r3Marker,"update panokit_private.fiche_document_assignments set responsibility='approver';\n"+r3Marker),'MIG-01 R3: protected baseline changed');
+ await recoveryReject('unexpected ACL',recoverySql.replace(r3Marker,'grant usage on schema panokit_private to anon;\n'+r3Marker),'MIG-01 R3: protected baseline changed');
+ await recoveryReject('late transaction failure',recoverySql.replace('\nCOMMIT;', "\nDO $$BEGIN RAISE EXCEPTION 'TEST_ONLY late failure'; END$$;\nCOMMIT;"),'TEST_ONLY late failure');
  await aclTest('01 exact foundation and ACL script, rollback',async()=>{
   await ac.query(readFileSync(new URL('./dev_auth_foundation.CANDIDATE.sql',import.meta.url),'utf8'));
+  assert.deepEqual(await protectedState(),r3Before);
+  for(const table of ['dossiers','assignments','revisions','events','reviews','receipts'])assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_'+table),0);
+  recoveryPassed++;console.log('MIG01_RECOVERY '+JSON.stringify({label:'exact candidate commit, protected fixture unchanged',status:'PASS'}));
+  assert.equal(recoveryPassed,4);console.log('MIG01_RECOVERY_RESULT '+JSON.stringify({passed:recoveryPassed,failed:0,notRun:0,hosted:false}));
+  // Remove only these synthetic rows/table so historical native tests start as before.
+  await ac.query("delete from auth.sessions where id='00000000-0000-4000-8000-000000000703'; delete from auth.users where id='00000000-0000-4000-8000-000000000701'; drop table auth.refresh_tokens;");
   assert.equal(await scalar(ac,"select count(*)::int from pg_auth_members m join pg_roles r on r.oid=m.roleid where r.rolname=$1",[aclRole]),0);
   await ac.query(readFileSync(new URL('./qualify_acl.TEST_ONLY.sql',import.meta.url),'utf8'));
   assert.equal(await scalar(ac,'select count(*)::int from '+ns+'industrial_dossiers'),0);

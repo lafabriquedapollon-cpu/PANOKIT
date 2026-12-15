@@ -35,7 +35,8 @@ jobs:
           git merge-base --is-ancestor 6f528d593d37623cff80f6ba329d51d70cf834e6 HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git diff --name-only 6f528d593d37623cff80f6ba329d51d70cf834e6 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/j03-pg.yml apps/api/security/j03/dev_auth_foundation.CANDIDATE.sql apps/api/security/j03/industrial-lab.mjs apps/api/security/j03/qualify_acl.TEST_ONLY.sql apps/api/security/j03/dev_auth_session_guard.CANDIDATE.sql apps/api/security/j03/qualify_native_guard.TEST_ONLY.sql apps/api/security/j03/guard-adapter.TEST_ONLY.cjs apps/api/src/j03/industrial-native-session-guard.ts docs/DEV-AUTH-NATIVE.md | LC_ALL=C sort)"
-          test "$(git hash-object apps/api/security/j03/dev_auth_foundation.CANDIDATE.sql)" = 8b6a65cb1c740fd9139798d6144da09f26662691
+          test "$(git hash-object apps/api/security/j03/dev_auth_foundation.CANDIDATE.sql)" = 2de6e0c998d98beb6e5592f08d029af92027503e
+          test "$(git hash-object apps/api/security/j03/industrial-lab.mjs)" = 3a51ea72132213242ba12b10c37e93e015329873
           test "$(git hash-object apps/api/security/j03/qualify_acl.TEST_ONLY.sql)" = 9e9142c158c94dd19971192711b3afdd9a61b466
           test "$(git hash-object apps/api/security/j03/dev_auth_session_guard.CANDIDATE.sql)" = fbffa61f3e5b4042a8b4c9bfc38b82a5a6e340b7
           test "$(git hash-object apps/api/security/j03/qualify_native_guard.TEST_ONLY.sql)" = cb637bf77eab27bb6386f12f9eca2bbb19cd702f

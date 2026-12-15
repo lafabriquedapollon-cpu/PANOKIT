@@ -33,6 +33,46 @@ BEGIN
 END
 $r2_context$;
 
+-- R3: transient recovery baseline; no secret values or Auth payloads exported.
+-- Requires the existing DEV shapes; missing relations fail closed.
+CREATE TEMP VIEW panokit_r3_snapshot AS
+WITH protected AS (
+ SELECT jsonb_build_array('schema',nspname,nspowner,nspacl::text) AS item
+ FROM pg_namespace WHERE nspname IN ('panokit_private','auth','storage')
+ UNION ALL SELECT jsonb_build_array('relation',n.nspname,c.relname,c.relkind,c.relowner,c.relacl::text,c.relrowsecurity,c.relforcerowsecurity)
+ FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('panokit_private','auth','storage')
+ UNION ALL SELECT jsonb_build_array('column',n.nspname,c.relname,a.attnum,a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attacl::text,pg_get_expr(d.adbin,d.adrelid))
+ FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+ LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum
+ WHERE n.nspname IN ('panokit_private','auth','storage') AND a.attnum>0 AND NOT a.attisdropped
+ UNION ALL SELECT jsonb_build_array('constraint',n.nspname,c.relname,k.conname,pg_get_constraintdef(k.oid))
+ FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('panokit_private','auth','storage')
+ UNION ALL SELECT jsonb_build_array('index',schemaname,tablename,indexname,indexdef)
+ FROM pg_indexes WHERE schemaname IN ('panokit_private','auth','storage')
+ UNION ALL SELECT jsonb_build_array('policy',n.nspname,c.relname,p.polname,p.polcmd,p.polpermissive,p.polroles::text,pg_get_expr(p.polqual,p.polrelid),pg_get_expr(p.polwithcheck,p.polrelid))
+ FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('panokit_private','auth','storage')
+ UNION ALL SELECT jsonb_build_array('function',n.nspname,p.proname,pg_get_function_identity_arguments(p.oid),p.proowner,p.proacl::text,p.prosecdef,p.proconfig::text,CASE WHEN n.nspname='panokit_private' AND p.prokind='f' THEN pg_get_functiondef(p.oid) END)
+ FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('panokit_private','auth','storage')
+ UNION ALL SELECT jsonb_build_array('trigger',n.nspname,c.relname,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid))
+ FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('panokit_private','auth','storage')
+ UNION ALL SELECT jsonb_build_array('event_trigger',evtname,evtevent,evtenabled,evttags,evtfoid) FROM pg_event_trigger
+ UNION ALL SELECT jsonb_build_array('role',rolname,rolcanlogin,rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication,rolinherit,rolconnlimit)
+ FROM pg_roles WHERE rolname IN ('panokit_preflight','pk_fiche_r1_reader','anon','authenticated','service_role')
+ UNION ALL SELECT jsonb_build_array('membership',roleid,member,grantor,admin_option,inherit_option,set_option)
+ FROM pg_auth_members WHERE roleid IN (SELECT oid FROM pg_roles WHERE rolname IN ('panokit_preflight','pk_fiche_r1_reader','anon','authenticated','service_role')) OR member IN (SELECT oid FROM pg_roles WHERE rolname IN ('panokit_preflight','pk_fiche_r1_reader','anon','authenticated','service_role'))
+ UNION ALL SELECT jsonb_build_array('dossier',to_jsonb(d)) FROM panokit_private.fiche_document_dossiers d
+ UNION ALL SELECT jsonb_build_array('assignment',to_jsonb(a)) FROM panokit_private.fiche_document_assignments a
+ UNION ALL SELECT jsonb_build_array('auth_user',id) FROM auth.users
+ UNION ALL SELECT jsonb_build_array('auth_identity',id) FROM auth.identities
+ UNION ALL SELECT jsonb_build_array('auth_session',id) FROM auth.sessions
+ UNION ALL SELECT jsonb_build_array('bucket',id) FROM storage.buckets
+ UNION ALL SELECT jsonb_build_array('object',id) FROM storage.objects
+ UNION ALL SELECT jsonb_build_array('refresh_count',count(*)) FROM auth.refresh_tokens
+ UNION ALL SELECT jsonb_build_array('mfa_count',count(*)) FROM auth.mfa_factors
+)
+SELECT encode(sha256(convert_to(jsonb_agg(item ORDER BY item::text)::text,'UTF8')),'hex') AS digest FROM protected;
+CREATE TEMP TABLE panokit_r3_before ON COMMIT DROP AS SELECT digest FROM pg_temp.panokit_r3_snapshot;
+
 CREATE SCHEMA panokit_industrial_private;
 REVOKE ALL ON SCHEMA panokit_industrial_private FROM PUBLIC;
 CREATE TABLE panokit_industrial_private.industrial_dossiers (
@@ -317,5 +357,22 @@ BEGIN
   END IF;
 END
 $r2_assert$;
+
+-- R3: compare protected baseline before COMMIT (TEST_ONLY injection anchor).
+DO $r3_assert$
+DECLARE prior_digest text; current_digest text; t text; n bigint;
+BEGIN
+ SELECT digest INTO STRICT prior_digest FROM pg_temp.panokit_r3_before;
+ SELECT digest INTO STRICT current_digest FROM pg_temp.panokit_r3_snapshot;
+ IF prior_digest IS NULL OR current_digest IS DISTINCT FROM prior_digest THEN
+   RAISE EXCEPTION 'MIG-01 R3: protected baseline changed';
+ END IF;
+ FOREACH t IN ARRAY ARRAY['industrial_dossiers','industrial_assignments','industrial_revisions','industrial_events','industrial_reviews','industrial_receipts'] LOOP
+   EXECUTE format('SELECT count(*) FROM panokit_industrial_private.%I',t) INTO n;
+   IF n<>0 THEN RAISE EXCEPTION 'MIG-01 R3: unexpected seed'; END IF;
+ END LOOP;
+END
+$r3_assert$;
+DROP VIEW pg_temp.panokit_r3_snapshot;
 
 COMMIT;
