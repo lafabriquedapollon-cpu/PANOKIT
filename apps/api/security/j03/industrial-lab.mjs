@@ -440,7 +440,7 @@ try{
  }
  await recoveryReject('same-row-count mutation',recoverySql.replace(r3Marker,"update panokit_private.fiche_document_assignments set responsibility='approver';\n"+r3Marker),'MIG-01 R3: protected baseline changed');
  await recoveryReject('unexpected ACL',recoverySql.replace(r3Marker,'grant usage on schema panokit_private to anon;\n'+r3Marker),'MIG-01 R3: protected baseline changed');
- await recoveryReject('late transaction failure',recoverySql.replace('\nCOMMIT;', "\nDO $$BEGIN RAISE EXCEPTION 'TEST_ONLY late failure'; END$$;\nCOMMIT;"),'TEST_ONLY late failure');
+ await recoveryReject('late transaction failure',recoverySql.replace('\nCOMMIT;', ()=>"\nDO $$BEGIN RAISE EXCEPTION 'TEST_ONLY late failure'; END$$;\nCOMMIT;"),'TEST_ONLY late failure');
  await aclTest('01 exact foundation and ACL script, rollback',async()=>{
   await ac.query(readFileSync(new URL('./dev_auth_foundation.CANDIDATE.sql',import.meta.url),'utf8'));
   assert.deepEqual(await protectedState(),r3Before);
