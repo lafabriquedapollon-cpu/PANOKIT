@@ -1,0 +1,87 @@
+name: SF-04 BOU-03 Studio qualification (no deploy)
+on:
+  push:
+    branches: [feature/sf04-bou03-20261214]
+permissions:
+  contents: read
+jobs:
+  bou03:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify pinned base and exact BOU-03 scope
+        run: |
+          set -euo pipefail
+          base=baf63460c519445a7282ec75bbf01a2ae25086a1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$base"
+          test "$(git diff --name-only --no-renames "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf04-bou03-fue.yml apps/web/public/visuals/studio/bou03-patisserie-neutral.webp apps/web/src/app/studio/studio-bakery-models.ts apps/web/src/app/studio/studio-bakery-patisserie.tsx apps/web/src/app/studio/studio-bakery.tsx apps/web/src/app/studio/studio-client.tsx scripts/ci-guard-01.sh scripts/sf04-bou02-fue.mjs scripts/sf04-bou03-fue.mjs | LC_ALL=C sort)"
+          git diff --exit-code --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$base" HEAD -- . ':(exclude,literal).github/workflows/sf04-bou03-fue.yml' ':(exclude,literal)apps/web/public/visuals/studio/bou03-patisserie-neutral.webp' ':(exclude,literal)apps/web/src/app/studio/studio-bakery-models.ts' ':(exclude,literal)apps/web/src/app/studio/studio-bakery-patisserie.tsx' ':(exclude,literal)apps/web/src/app/studio/studio-bakery.tsx' ':(exclude,literal)apps/web/src/app/studio/studio-client.tsx' ':(exclude,literal)scripts/ci-guard-01.sh' ':(exclude,literal)scripts/sf04-bou02-fue.mjs' ':(exclude,literal)scripts/sf04-bou03-fue.mjs'
+          test "$(git ls-tree HEAD -- apps/web/public/visuals/studio/bou03-patisserie-neutral.webp)" = "$(printf '100644 blob 97193a9b7d90af7c7b0d887a1ed2fe7ff3798c5f\tapps/web/public/visuals/studio/bou03-patisserie-neutral.webp')"
+          test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery-models.ts)" = "$(printf '100644 blob 138aa3da6426409b56af32ae8903fb2214af41e1\tapps/web/src/app/studio/studio-bakery-models.ts')"
+          test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery-patisserie.tsx)" = "$(printf '100644 blob b6c0c752479a114bd37455a7889ae553fc8fcc7c\tapps/web/src/app/studio/studio-bakery-patisserie.tsx')"
+          test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery.tsx)" = "$(printf '100644 blob 27b5e8a762a327f9fd90691650a810b8fdaa4255\tapps/web/src/app/studio/studio-bakery.tsx')"
+          test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-client.tsx)" = "$(printf '100644 blob 8564bce24f763e275771ee70d91444a9a6921be0\tapps/web/src/app/studio/studio-client.tsx')"
+          test "$(git ls-tree HEAD -- scripts/ci-guard-01.sh)" = "$(printf '100644 blob 48be82ea3645ba93274b35a402dc6ef1694d3f6a\tscripts/ci-guard-01.sh')"
+          test "$(git ls-tree HEAD -- scripts/sf04-bou02-fue.mjs)" = "$(printf '100644 blob 788122c363d23069e7585ad9e86611b7b4259e9c\tscripts/sf04-bou02-fue.mjs')"
+          test "$(git ls-tree HEAD -- scripts/sf04-bou03-fue.mjs)" = "$(printf '100644 blob ff704eb2651735946325a5bc1d5460c9d8bf0937\tscripts/sf04-bou03-fue.mjs')"
+          for f in vercel.json apps/api/vercel.json apps/web/vercel.json; do
+            node -e 'if (JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).git?.deploymentEnabled !== false) process.exit(1)' "$f"
+          done
+          bash scripts/ci-guard-01.sh c2b58d600cc03eeea46d1b93cb25d0422218be9d HEAD --self-test
+          bash scripts/ci-guard-01.sh ce310288c57ab2201db6fb9992cc7ba019d0bc37 HEAD --self-test
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: "10.22.0"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24.13.1"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - name: Pinned Playwright installation
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/panokit-playwright
+          cp apps/api/security/sec01-compose/browser.package-lock.json /tmp/panokit-playwright/package-lock.json
+          cd /tmp/panokit-playwright
+          printf '%s\n' '{"name":"panokit-browser-lab","version":"0.0.0","private":true,"dependencies":{"playwright":"1.65.1"}}' > package.json
+          echo '089dd64d2f709c5ac17b105afb5d1ef79c2af98d6a9afe597955b431d9b90c28  package-lock.json' | sha256sum -c -
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/playwright install chromium
+      - name: Actual BOU-03 Studio and BOU-02 BOU-01 DENT MED regressions
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/sf04-evidence"
+          export BOU03_EVIDENCE="$root/bou03" BOU02_EVIDENCE="$root/bou02" BOU_EVIDENCE="$root/bou" DENT_EVIDENCE="$root/dent" MED_EVIDENCE="$root/med"
+          mkdir -p "$BOU03_EVIDENCE" "$BOU02_EVIDENCE" "$BOU_EVIDENCE" "$DENT_EVIDENCE" "$MED_EVIDENCE"
+          pnpm --filter @panokit/web start --hostname 127.0.0.1 --port 3000 > "$root/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do curl --fail --silent http://127.0.0.1:3000/studio >/dev/null && break; sleep 1; done
+          curl --fail --silent http://127.0.0.1:3000/studio >/dev/null
+          status=0
+          node scripts/sf04-bou03-fue.mjs || status=1
+          node scripts/sf04-bou02-fue.mjs || status=1
+          node scripts/sf04-bou01-fue.mjs || status=1
+          node scripts/dent-01-fue.mjs || status=1
+          node scripts/med-01-fue.mjs || status=1
+          kill "$server" 2>/dev/null || true
+          wait "$server" 2>/dev/null || true
+          trap - EXIT
+          (cd "$root"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          exit "$status"
+      - name: Upload Studio evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sf04-bou03-studio-evidence
+          path: ${{ runner.temp }}/sf04-evidence
+          retention-days: 30
+          if-no-files-found: error

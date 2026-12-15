@@ -6,6 +6,7 @@ export const BAKERY_MODEL = 'BOU-01-v1' as const;
 export const BAKERY_MODELS = [
   {id:BAKERY_MODEL,fr:'Le Fournil',ar:'الفرن التقليدي'},
   {id:'BOU-02-v1',fr:'Maison du Pain',ar:'دار الخبز'},
+  {id:'BOU-03-v1',fr:'Nour',ar:'نور'},
 ] as const;
 export type BakeryModel = (typeof BAKERY_MODELS)[number]['id'];
 export type BakeryView = View | 'catalogue';

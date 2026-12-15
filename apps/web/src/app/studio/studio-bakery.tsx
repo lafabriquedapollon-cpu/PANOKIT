@@ -1,3 +1,4 @@
+import { PATISSERIE_MODEL, PatisserieSign, type PatisserieLayout } from './studio-bakery-patisserie';
 import type { StudioLanguage } from './studio-renderer';
 import { BAKERY_FACE, BAKERY_MODEL, bakeryLayout, type BakeryIdentity, type BakeryView, type BakeryModel } from './studio-bakery-models';
 
@@ -49,7 +50,8 @@ function SignatureFace({data,layout:l}:{data:BakeryIdentity;layout:SignatureLayo
 // The existing SVG master and projection below remain the sole source of identity.
 function CatalogueSketch(){return <image data-bakery-scene="catalogue-hd-r8" href="/visuals/studio/bou-catalogue-hd.webp" x="100" y="45" width="1574" height="971" preserveAspectRatio="none" aria-hidden="true"/>}
 
-export function BakerySign({data,view,lang,thumb=false,model=BAKERY_MODEL,signature}:{data:BakeryIdentity;view:BakeryView;lang:StudioLanguage;thumb?:boolean;model?:BakeryModel;signature?:SignatureLayout}){
+export function BakerySign({data,view,lang,thumb=false,model=BAKERY_MODEL,signature,patisserie}:{data:BakeryIdentity;view:BakeryView;lang:StudioLanguage;thumb?:boolean;model?:BakeryModel;signature?:SignatureLayout;patisserie?:PatisserieLayout}){
+  if(model===PATISSERIE_MODEL)return <PatisserieSign data={data} view={view} lang={lang} thumb={thumb} layout={patisserie}/>;
   const l=bakeryLayout(data,lang), flat=view==='plat', night=view==='nuit', catalogue=view==='catalogue';
   const isSignature=model===SIGNATURE_MODEL;
   const label=lang==='ar'?'لوحة مخبزة — معاينة توضيحية':isSignature?'Maison du Pain — aperçu indicatif':'Le Fournil — aperçu indicatif';

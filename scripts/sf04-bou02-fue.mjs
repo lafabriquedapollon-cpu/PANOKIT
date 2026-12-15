@@ -15,7 +15,7 @@ try{
   try{
    const res=await page.goto(`${origin}/studio?lang=${lang}`,{waitUntil:'networkidle'});check(key+'/http',res?.ok());
    await page.locator('.studio-dental-switch button').nth(3).click();
-   check(key+'/library',await page.locator('[data-bakery-choice]').count()===2);
+   check(key+'/library',JSON.stringify(await page.locator('[data-bakery-choice]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-bakery-choice'))))===JSON.stringify(['BOU-01-v1','BOU-02-v1','BOU-03-v1']));
    await page.locator('[data-bakery-choice="BOU-02-v1"]').click();
    const preview=page.locator('.studio-main-sign-scroll > svg'),fr=page.locator('#studio-bakery-fr'),ar=page.locator('#studio-bakery-ar'),symbol=page.locator('#studio-bakery-symbol'),mention=page.locator('#studio-bakery-mention'),panel=page.locator('#studio-logo-panel');
    const measured=()=>page.locator('.studio-main-sign-scroll[data-signature-measured="true"]').waitFor();
