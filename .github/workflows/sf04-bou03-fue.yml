@@ -13,20 +13,24 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify pinned base and exact BOU-03 scope
+      - name: Verify pinned base, V1 parent and exact BOU-03 R2 scope
         run: |
           set -euo pipefail
           base=baf63460c519445a7282ec75bbf01a2ae25086a1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "$base"
+          v1=23e1556708fab0242cdeffa7088daa7788dd7522
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $v1"
+          test "$(git rev-list --parents -n 1 "$v1")" = "$v1 $base"
+          test "$(git diff --name-only --no-renames "$v1" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf04-bou03-fue.yml apps/web/src/app/studio/studio-bakery-patisserie.tsx scripts/ci-guard-01.sh | LC_ALL=C sort)"
+          git diff --exit-code --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$v1" HEAD -- . ':(exclude,literal).github/workflows/sf04-bou03-fue.yml' ':(exclude,literal)apps/web/src/app/studio/studio-bakery-patisserie.tsx' ':(exclude,literal)scripts/ci-guard-01.sh'
           test "$(git diff --name-only --no-renames "$base" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/sf04-bou03-fue.yml apps/web/public/visuals/studio/bou03-patisserie-neutral.webp apps/web/src/app/studio/studio-bakery-models.ts apps/web/src/app/studio/studio-bakery-patisserie.tsx apps/web/src/app/studio/studio-bakery.tsx apps/web/src/app/studio/studio-client.tsx scripts/ci-guard-01.sh scripts/sf04-bou02-fue.mjs scripts/sf04-bou03-fue.mjs | LC_ALL=C sort)"
           git diff --exit-code --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$base" HEAD -- . ':(exclude,literal).github/workflows/sf04-bou03-fue.yml' ':(exclude,literal)apps/web/public/visuals/studio/bou03-patisserie-neutral.webp' ':(exclude,literal)apps/web/src/app/studio/studio-bakery-models.ts' ':(exclude,literal)apps/web/src/app/studio/studio-bakery-patisserie.tsx' ':(exclude,literal)apps/web/src/app/studio/studio-bakery.tsx' ':(exclude,literal)apps/web/src/app/studio/studio-client.tsx' ':(exclude,literal)scripts/ci-guard-01.sh' ':(exclude,literal)scripts/sf04-bou02-fue.mjs' ':(exclude,literal)scripts/sf04-bou03-fue.mjs'
           test "$(git ls-tree HEAD -- apps/web/public/visuals/studio/bou03-patisserie-neutral.webp)" = "$(printf '100644 blob 97193a9b7d90af7c7b0d887a1ed2fe7ff3798c5f\tapps/web/public/visuals/studio/bou03-patisserie-neutral.webp')"
           test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery-models.ts)" = "$(printf '100644 blob 138aa3da6426409b56af32ae8903fb2214af41e1\tapps/web/src/app/studio/studio-bakery-models.ts')"
-          test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery-patisserie.tsx)" = "$(printf '100644 blob b6c0c752479a114bd37455a7889ae553fc8fcc7c\tapps/web/src/app/studio/studio-bakery-patisserie.tsx')"
+          test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery-patisserie.tsx)" = "$(printf '100644 blob 70ed5ed644a8c9ba82024074e28f9fb1ae2132e2\tapps/web/src/app/studio/studio-bakery-patisserie.tsx')"
           test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-bakery.tsx)" = "$(printf '100644 blob 27b5e8a762a327f9fd90691650a810b8fdaa4255\tapps/web/src/app/studio/studio-bakery.tsx')"
           test "$(git ls-tree HEAD -- apps/web/src/app/studio/studio-client.tsx)" = "$(printf '100644 blob 8564bce24f763e275771ee70d91444a9a6921be0\tapps/web/src/app/studio/studio-client.tsx')"
-          test "$(git ls-tree HEAD -- scripts/ci-guard-01.sh)" = "$(printf '100644 blob 48be82ea3645ba93274b35a402dc6ef1694d3f6a\tscripts/ci-guard-01.sh')"
+          test "$(git ls-tree HEAD -- scripts/ci-guard-01.sh)" = "$(printf '100644 blob 71dd5d8b71e0051dbd953600d768d71f25bd3a7c\tscripts/ci-guard-01.sh')"
           test "$(git ls-tree HEAD -- scripts/sf04-bou02-fue.mjs)" = "$(printf '100644 blob 788122c363d23069e7585ad9e86611b7b4259e9c\tscripts/sf04-bou02-fue.mjs')"
           test "$(git ls-tree HEAD -- scripts/sf04-bou03-fue.mjs)" = "$(printf '100644 blob ff704eb2651735946325a5bc1d5460c9d8bf0937\tscripts/sf04-bou03-fue.mjs')"
           for f in vercel.json apps/api/vercel.json apps/web/vercel.json; do

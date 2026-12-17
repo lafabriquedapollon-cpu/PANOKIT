@@ -22,6 +22,19 @@ export function patisserieLayout(data:BakeryIdentity,lang:StudioLanguage,measure
   let nodes=names(fr||(empty&&lang==='fr'?'NOUR':''),ar||(empty&&lang==='ar'?'نور':''));
   let adapt=dentalNeedsAdaptation(data)||(!empty&&nodes.some(n=>n.size<(n.lang==='fr'?100:108)));
   if(measure&&!adapt){
+    // Arabic descenders may overlap the taller Arabic activity mention with fallback fonts.
+    // Keep the same glyph sizes and optical floors; raise only the affected name when space allows.
+    if(title&&titleNode.lang==='ar'){
+      const tm=measure(titleNode),titleTop=titleNode.y-tm.ascent;
+      const titleLeft=titleNode.x-(tm.left??tm.width/2),titleRight=titleNode.x+(tm.right??tm.width/2);
+      nodes=nodes.map(n=>{
+        if(n.lang!=='ar')return n;
+        const m=measure(n),left=n.x-(m.left??m.width/2),right=n.x+(m.right??m.width/2);
+        if(Math.min(right,titleRight)-Math.max(left,titleLeft)<=1)return n;
+        const shift=Math.max(0,n.y+m.descent-titleTop+8);
+        return shift>0&&n.y-shift-m.ascent>=(mark?126:28)?{...n,y:n.y-shift}:n;
+      });
+    }
     // Conservative optical reference at 334 CSS px: minimum vertical projective derivative at right edge.
     const scale=334/1200*(0.6904761904761905/(1+0.0002455357142857143*1200));
     const ink=[...nodes,...(title?[titleNode]:[])].map(n=>{const m=measure(n);return {n,l:n.x-(m.left??m.width/2),r:n.x+(m.right??m.width/2),t:n.y-m.ascent,b:n.y+m.descent,h:(m.ascent+m.descent)*scale};});

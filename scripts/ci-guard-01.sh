@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI-GUARD-01: exact owner-approved DENT R3.4 / MED R4 / BOU-01 R8 / BOU-02 R2 / BOU-03 V1 tree entries; no directory exemptions.
+# CI-GUARD-01: exact owner-approved DENT R3.4 / MED R4 / BOU-01 R8 / BOU-02 R2 / BOU-03 R2 tree entries; no directory exemptions.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 baseline="${1:?historical checkpoint required}"
@@ -37,7 +37,7 @@ blobs=(
   caaf06d4c1de834a6b3c0f41d588ec5dea3d5643
   2dd02229590f04fc2ce6fbb01175764b85175aff
   7cf8e32f06474946c494da33814d61f264f8668f
-  b6c0c752479a114bd37455a7889ae553fc8fcc7c
+  70ed5ed644a8c9ba82024074e28f9fb1ae2132e2
   97193a9b7d90af7c7b0d887a1ed2fe7ff3798c5f
 )
 protected=(apps/api/src/app.module.ts apps/api/src/main.ts apps/web/src/app vercel.json apps/api/vercel.json apps/web/vercel.json)
@@ -88,8 +88,9 @@ if [[ "${3:-}" == "--self-test" ]]; then
   reset_index; git update-index --add --cacheinfo "100644,268c47c44156e143965207e25116190c8483914c,apps/web/src/app/studio/studio-client.tsx"; reject "rollback to BOU-02 R2 studio-client.tsx"
   reset_index; git update-index --add --cacheinfo "100644,b5b8b6f8f3dca249d40407da932ebef001ccc2ac,apps/web/src/app/studio/studio-bakery-models.ts"; reject "rollback to BOU-02 R2 studio-bakery-models.ts"
   reset_index; git update-index --add --cacheinfo "100644,e3aee7577c5fa45a8b0058f0fed4857122db92f1,apps/web/src/app/studio/studio-bakery.tsx"; reject "rollback to BOU-02 R2 studio-bakery.tsx"
+  reset_index; git update-index --add --cacheinfo "100644,b6c0c752479a114bd37455a7889ae553fc8fcc7c,apps/web/src/app/studio/studio-bakery-patisserie.tsx"; reject "rollback to BOU-03 V1 patisserie"
   for path in apps/web/src/app/studio/ci-guard-unapproved.ts apps/web/src/app/ci-guard-unapproved.ts apps/api/src/app.module.ts apps/api/src/main.ts vercel.json apps/api/vercel.json apps/web/vercel.json; do
     reset_index; git update-index --add --cacheinfo "100644,${blobs[0]},$path"; reject "unapproved path $path"
   done
-  echo "CI-GUARD-01 NEGATIVE 72/72 PASS"
+  echo "CI-GUARD-01 NEGATIVE 73/73 PASS"
 elif [[ -n "${3:-}" ]]; then echo "Unknown option" >&2; exit 2; fi
